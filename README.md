@@ -29,12 +29,3 @@ Store the web log in Cloudflare D1 so `--report` covers web questions. Add an LL
 
 ## What I cut
 A response cache, a database and user accounts. I kept one LLM call per question, with no agent loop, so it stays simple to explain and test.
-
-## Time log *(Lucas: fill in your real hours)*
-| Task | Time |
-| --- | --- |
-| Reading the brief and kit, design | _x h_ |
-| Core checker, CLI and tests | _x h_ |
-| LLM provider issues (Gemini → Claude) | _x h_ |
-| Web version and deploy (stretch) | _x h_ |
-| **Total** | _x h_ |
