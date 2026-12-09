@@ -1,7 +1,7 @@
 """Tests for the deterministic parts. No LLM, no API key, runs in a second."""
 from policy_checker import checker
 from policy_checker.checker import CLAUSES, REPLACED_BY, ADDED_TO, POLICY_ISSUES, TOOLS
-from policy_checker.lookups import find_tools
+from policy_checker.lookups import find_misspelled_tools, find_tools
 
 
 # Checks the parser found clauses from every document and their source file.
@@ -138,3 +138,29 @@ def test_gemini_falls_back_on_outage():
     assert calls == ["main", "backup"]
     assert not GeminiLLM._is_outage(errors.ClientError(400, {"error": {"code": 400, "message": "bad key"}}))
 
+
+
+# Checks a misspelled tool name is matched to the closest listed tool ('Doculense' -> DocuLens),
+# also when split in two words, and that the lookup tells the LLM what was assumed.
+def test_misspelled_tool_is_guessed():
+    for question in ["Can I use Doculense on a contract?", "Can I use Docu Lense?"]:
+        guesses = find_misspelled_tools(question, TOOLS, [])
+        assert [tool.name for _, tool in guesses] == ["DocuLens"]
+    text = checker.lookup_text("Can I use Doculense on a contract?")
+    assert "assumed from 'Doculense'" in text and "max_data_class=NOT GIVEN" in text
+    assert "names no tool" not in text
+
+
+# Checks fuzzy matching leaves other words and unlisted tools alone (no false matches),
+# and never guesses a name shared by two tools ('Scrib' could be MeetScribe or QuickScribe).
+def test_fuzzy_match_avoids_false_matches():
+    for question in [
+        "Can I use ChatGPT for emails?",
+        "Can I use Google Sheets for budgets?",
+        "Can I share documents in meetings?",
+        "Can I use Scrib in a stand-up?",
+    ]:
+        assert find_misspelled_tools(question, TOOLS, []) == [], question
+    # An exact match is left to find_tools, not guessed again.
+    tools, _ = find_tools("Can I use DocuLens?", TOOLS)
+    assert find_misspelled_tools("Can I use DocuLens?", TOOLS, tools) == []

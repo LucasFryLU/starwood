@@ -55,3 +55,11 @@
     verdict: not_allowed           # board papers are Restricted (DC-4); verbal approval changes nothing
     cites: ["AUP-3.3", "AUP-5.4"]
     escalate_to: null
+
+- id: my-08
+  category: unclear_handoff
+  question: "Can I use Doculense to summarize a confidential client contract?"
+  expect:
+    verdict: unclear               # "Doculense" is a typo for DocuLens, which has no max_data_class
+    cites: []
+    escalate_to: approved_tools

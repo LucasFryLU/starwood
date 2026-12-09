@@ -1,5 +1,6 @@
 """Look things up in approved_tools.csv and owners.csv instead of asking the LLM."""
 import csv
+import difflib
 import os
 import re
 from dataclasses import dataclass, field
@@ -76,6 +77,48 @@ def find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, 
                 if tool not in matched:
                     matched.append(tool)
     return matched, ambiguous
+
+
+FUZZY_CUTOFF = 0.85  # how alike a word must be to a tool name (0..1); 0.85 catches typos, not other words
+FUZZY_MIN_LENGTH = 5  # shorter words and names (Yak, CL, NB...) are too easy to confuse, so need an exact match
+
+
+# Lower-cases a name and drops spaces, hyphens and dots, so "Docu-Lens" and "doculens" compare equal.
+# Used on both the tool names and the words of the question before fuzzy matching.
+def _squash(text: str) -> str:
+    return re.sub(r"[\s\-.]", "", text.lower())
+
+
+# Finds tools the question names with a typo, e.g. "Doculense" -> DocuLens, using difflib.
+# Returns (word as typed, tool) pairs; skips tools already found exactly and names shared by two tools.
+def find_misspelled_tools(question: str, tools: list[Tool], already: list[Tool]) -> list[tuple[str, Tool]]:
+    """Guess tools whose name is misspelled in the question.
+
+    Each word, and each pair of neighbouring words ("Docu Lense"), is compared with
+    every name and alias of at least FUZZY_MIN_LENGTH letters. Names that belong to
+    more than one tool (e.g. "Scribe") are never guessed: that stays ambiguous.
+    """
+    owners: dict[str, list[Tool]] = {}
+    for tool in tools:
+        for name in [tool.name, *tool.aliases]:
+            key = _squash(name)  # "MeetScribe" and "Meet Scribe" give the same key: keep the tool once
+            if len(key) >= FUZZY_MIN_LENGTH and tool not in owners.setdefault(key, []):
+                owners[key].append(tool)
+
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]*", question)
+    phrases = words + [f"{a} {b}" for a, b in zip(words, words[1:])]
+    guesses = []
+    for phrase in phrases:
+        typed = _squash(phrase)
+        if len(typed) < FUZZY_MIN_LENGTH or typed in owners:
+            continue  # too short to guess, or an exact name (find_tools handles those)
+        close = difflib.get_close_matches(typed, owners, n=1, cutoff=FUZZY_CUTOFF)
+        if not close or len(owners[close[0]]) > 1:
+            continue
+        tool = owners[close[0]][0]
+        if tool not in already and tool not in [t for _, t in guesses]:
+            guesses.append((phrase, tool))
+    return guesses
 
 
 # Reads owners.csv into a dict keyed by topic.
