@@ -109,9 +109,32 @@ def test_out_of_scope_cites_nothing():
     assert answer.citations == [] and answer.escalated_to is None
 
 
-# Checks the message sent to the LLM includes the CSV facts for an alias (NB)
-# and marks MAP-3.2 as replaced by ADD-2.
+# Checks the user message includes the CSV facts for an alias (NB),
+# and the system prompt marks MAP-3.2 as replaced by ADD-2.
 def test_prompt_contains_lookup_facts():
     message = checker.build_user_message("Can I use NB to record a call?")
     assert "NoteBuddy" in message and "status=prohibited" in message
-    assert "MAP-3.2 [REPLACED BY ADD-2]" in message
+    assert "MAP-3.2 [REPLACED BY ADD-2]" in checker.build_system_prompt()
+
+
+# Checks a Gemini 504 on the main model makes the checker try the backup model,
+# and that a bad request (400) is raised straight away instead of being retried.
+def test_gemini_falls_back_on_outage():
+    from google.genai import errors
+    from policy_checker.llm import GeminiLLM
+
+    gemini = object.__new__(GeminiLLM)  # skip __init__, so no API key is needed
+    gemini.models = ["main", "backup"]
+    calls = []
+
+    def fake_ask(model, system, user, schema):
+        calls.append(model)
+        if model == "main":
+            raise errors.ServerError(504, {"error": {"code": 504, "message": "Deadline expired", "status": "DEADLINE_EXCEEDED"}})
+        return {"verdict": "allowed"}
+
+    gemini._ask = fake_ask
+    assert gemini.complete_json("s", "u", {}) == {"verdict": "allowed"}
+    assert calls == ["main", "backup"]
+    assert not GeminiLLM._is_outage(errors.ClientError(400, {"error": {"code": 400, "message": "bad key"}}))
+

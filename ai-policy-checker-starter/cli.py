@@ -10,6 +10,7 @@ import textwrap
 import time
 
 from policy_checker import Answer, check
+from policy_checker.llm import LLMUnavailable
 from policy_checker.logbook import report
 
 
@@ -37,7 +38,11 @@ def ask(question: str) -> None:
     start = time.time()
     try:
         answer = check(question)
-    except Exception as error:  # network, timeout, bad key, wrong model name...
+    except LLMUnavailable as error:  # overloaded, rate limited or timed out
+        print(f"The AI service is busy or down right now ({time.time() - start:.0f}s). Try again in a minute.")
+        print(f"Details: {error}")
+        return
+    except Exception as error:  # bad key, wrong model name...
         print(f"Error after {time.time() - start:.0f}s: {type(error).__name__}: {error}")
         return
     print(format_answer(answer) + f"({time.time() - start:.1f}s)")

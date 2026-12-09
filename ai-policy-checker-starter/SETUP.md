@@ -30,7 +30,7 @@ The LLM cases are skipped when the key for the chosen provider is not set.
 
 Set `LLM_PROVIDER` in `.env`:
 
-- `gemini` (default): get a free key at https://aistudio.google.com/apikey and put it in `GEMINI_API_KEY`. Model: `GEMINI_MODEL` (default `gemini-3.8-flash`).
+- `gemini` (default): get a free key at https://aistudio.google.com/apikey and put it in `GEMINI_API_KEY`. Model: `GEMINI_MODEL` (default `gemini-3.8-flash`). If Gemini is busy (503/504/429) or takes over 30 seconds, it tries `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) once. If both are busy, the CLI says so and the test is skipped, not failed.
 - `anthropic`: put a key in `ANTHROPIC_API_KEY`. Model: `ANTHROPIC_MODEL` (default `claude-haiku-5-5`).
 
 ## Code layout

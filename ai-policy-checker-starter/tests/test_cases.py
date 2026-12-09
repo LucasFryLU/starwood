@@ -2,8 +2,9 @@
 
     pytest tests/test_cases.py -v
 
-Skipped when no API key is set. Each case checks verdict, citations and
-escalation owner directly in code.
+Skipped when no API key is set, and a case is skipped (not failed) when the
+provider is down or rate limiting.
+Each case checks verdict, citations and escalation owner directly in code.
 """
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import yaml
 from dotenv import load_dotenv
 
 from policy_checker import check
+from policy_checker.llm import LLMUnavailable
 
 TESTS_DIR = Path(__file__).parent
 CASES = [
@@ -32,7 +34,10 @@ needs_key = pytest.mark.skipif(not os.getenv(KEY_NAME), reason=f"set {KEY_NAME} 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
 def test_case(case):
     expect = case["expect"]
-    answer = check(case["question"], log=False)
+    try:
+        answer = check(case["question"], log=False)
+    except LLMUnavailable as error:
+        pytest.skip(f"LLM unavailable, not a wrong answer: {error}")
     cited = [c["id"] for c in answer.citations]
     escalated = answer.escalated_to["topic"] if answer.escalated_to else None
 
