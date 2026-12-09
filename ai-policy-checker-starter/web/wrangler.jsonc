@@ -4,7 +4,11 @@
   "name": "policy-checker",
   "main": "src/worker.py",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["python_workers"],
+  // python_workers: this is a Python Worker.
+  // disable_python_external_sdk: use the `workers` module built into Cloudflare's Python runtime.
+  // Without it, newer runtimes expect the SDK as a package installed with uv/pywrangler,
+  // and the Worker would then need a pyproject.toml and `uv run pywrangler deploy`.
+  "compatibility_flags": ["python_workers", "disable_python_external_sdk"],
 
   // Copies the checker and the policy files into src/ before every dev and deploy.
   "build": { "command": "python bundle_core.py" },
