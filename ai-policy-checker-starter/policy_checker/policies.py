@@ -8,7 +8,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"
+from .lookups import KIT_DIR
+
+POLICY_DIR = KIT_DIR / "policies"
 
 # The README's ID pattern, wrapped in one group so we get the whole ID back.
 CLAUSE_ID = r"((?:AUP|MAP)-\d+\.\d+|(?:ADD|DC)-\d+)"

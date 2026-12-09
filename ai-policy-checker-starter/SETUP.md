@@ -42,4 +42,5 @@ Set `LLM_PROVIDER` in `.env`:
 | `policy_checker/llm.py` | The only code that talks to an LLM (Gemini or Claude); add a class here for another provider |
 | `policy_checker/checker.py` | `check(question)`: lookups, one LLM call, then validates the answer in code |
 | `policy_checker/logbook.py` | JSONL logs and the `--report` summary |
-| `cli.py` | Command line interface; a web API would call `check()` the same way |
+| `cli.py` | Command line interface |
+| `web/` | Web version on Cloudflare Workers (chat page + `POST /api/check`); see `web/README.md` |

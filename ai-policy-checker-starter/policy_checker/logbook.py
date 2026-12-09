@@ -17,10 +17,10 @@ def _append(path: Path, record: dict) -> None:
         f.write(json.dumps(record) + "\n")
 
 
-# Writes a summary of every answer to questions.jsonl (R5).
-# If the answer was escalated, also writes the owner details to escalations.jsonl (R4).
-def log_answer(answer) -> None:
-    record = {
+# Builds the summary of one answer that goes in the question log.
+# Shared by the CLI (written to questions.jsonl) and the Worker (printed to Cloudflare's logs).
+def make_record(answer) -> dict:
+    return {
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "question": answer.question,
         "verdict": answer.verdict,
@@ -29,6 +29,12 @@ def log_answer(answer) -> None:
         "escalated_to": answer.escalated_to["topic"] if answer.escalated_to else None,
         "notes": answer.notes,
     }
+
+
+# Writes a summary of every answer to questions.jsonl (R5).
+# If the answer was escalated, also writes the owner details to escalations.jsonl (R4).
+def log_answer(answer) -> None:
+    record = make_record(answer)
     _append(QUESTIONS_LOG, record)
     if answer.escalated_to:
         _append(ESCALATIONS_LOG, {**record, "owner": answer.escalated_to, "explanation": answer.explanation})

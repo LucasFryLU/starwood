@@ -1,10 +1,13 @@
 """Look things up in approved_tools.csv and owners.csv instead of asking the LLM."""
 import csv
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-KIT_DIR = Path(__file__).resolve().parent.parent
+# The folder holding approved_tools.csv, owners.csv and policies/. Normally the kit folder;
+# the Cloudflare Worker sets POLICY_KIT_DIR because it unpacks these files somewhere else.
+KIT_DIR = Path(os.getenv("POLICY_KIT_DIR") or Path(__file__).resolve().parent.parent)
 TOOLS_CSV = KIT_DIR / "approved_tools.csv"
 OWNERS_CSV = KIT_DIR / "owners.csv"
 

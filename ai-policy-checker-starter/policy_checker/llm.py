@@ -9,9 +9,12 @@ import json
 import os
 from typing import Protocol
 
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
 
-load_dotenv()  # reads GEMINI_API_KEY / ANTHROPIC_API_KEY etc. from .env
+    load_dotenv()  # reads GEMINI_API_KEY / ANTHROPIC_API_KEY etc. from .env
+except ImportError:
+    pass  # the Cloudflare Worker has no .env: its settings come from wrangler.jsonc and secrets
 
 TIMEOUT_SECONDS = 30  # give up on a request after this long instead of hanging
 
@@ -59,6 +62,49 @@ class AnthropicLLM:
         if response.stop_reason == "refusal":
             raise RuntimeError("The model declined to answer.")
         text = next(block.text for block in response.content if block.type == "text")
+        return json.loads(text)
+
+
+class AnthropicWorkerLLM:
+    """Claude for the Cloudflare Worker (web/). Same job as AnthropicLLM, but async.
+
+    The anthropic SDK is built for normal Python, so here we call the Messages API
+    with the Worker's own fetch(), which waits on the network without using CPU time."""
+
+    API_URL = "https://api.anthropic.com/v1/messages"
+
+    # Keeps the API key and model given by the Worker (a secret and a var in wrangler.jsonc).
+    # Nothing is read from .env here: a Worker has no .env file.
+    def __init__(self, api_key: str, model: str = "claude-haiku-5-5"):
+        self.api_key = api_key
+        self.model = model
+
+    # Sends the same request as AnthropicLLM.complete_json, as plain JSON over HTTP.
+    # 429/5xx/529 become LLMUnavailable, other errors raise, and the reply text is parsed as JSON.
+    async def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        from workers import fetch  # only exists inside a Cloudflare Worker
+
+        body = {
+            "model": self.model,
+            "max_tokens": 4000,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "output_config": {"format": {"type": "json_schema", "schema": schema}},
+        }
+        headers = {
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+        response = await fetch(self.API_URL, method="POST", headers=headers, body=json.dumps(body))
+        if response.status == 429 or response.status >= 500:
+            raise LLMUnavailable(f"{self.model}: HTTP {response.status}")
+        data = json.loads(await response.text())
+        if response.status != 200:
+            raise RuntimeError(f"Anthropic API error {response.status}: {data.get('error', data)}")
+        if data.get("stop_reason") == "refusal":
+            raise RuntimeError("The model declined to answer.")
+        text = next(block["text"] for block in data["content"] if block["type"] == "text")
         return json.loads(text)
 
 

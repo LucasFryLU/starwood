@@ -1,0 +1,29 @@
+// Cloudflare Worker for the web version of the AI Policy Checker. See web/README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "policy-checker",
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+
+  // Copies the checker and the policy files into src/ before every dev and deploy.
+  "build": { "command": "python bundle_core.py" },
+
+  // The chat page in public/. Requests to /api/* run worker.py; everything else is a static file.
+  "assets": { "directory": "./public/", "run_worker_first": ["/api/*"] },
+
+  // Serve the app at policy.lucasfry.com. Cloudflare adds the DNS record on deploy because
+  // lucasfry.com is in the same account. The main site at lucasfry.com is not touched.
+  "routes": [{ "pattern": "policy.lucasfry.com", "custom_domain": true }],
+
+  // Settings that are not secret. The API key is a secret: npx wrangler secret put ANTHROPIC_API_KEY
+  "vars": { "ANTHROPIC_MODEL": "claude-haiku-5-5" },
+
+  // Cloudflare's built-in rate limiter: at most 5 questions per visitor IP every 60 seconds.
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }
+  ],
+
+  // Keeps what worker.py prints (the question log) in the dashboard under Workers > Logs.
+  "observability": { "enabled": true }
+}

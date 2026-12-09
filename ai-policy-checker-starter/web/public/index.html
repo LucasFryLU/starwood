@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Policy Checker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1c2430; --muted: #5d6878; --line: #e2e6ec;
+    --accent: #2f5bd3; --allowed: #1e7a46; --not-allowed: #b3261e; --unclear: #a15c00; --scope: #5d6878;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 140px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+  .examples button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
+    font: inherit; font-size: .875rem; color: var(--text); cursor: pointer; text-align: left; }
+  .examples button:hover { border-color: var(--accent); }
+  .msg { margin: 16px 0; }
+  .question { margin-left: auto; max-width: 85%; width: fit-content; background: var(--accent); color: #fff;
+    padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
+  .answer { background: var(--card); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 16px; }
+  .verdict { display: inline-block; font-weight: 700; font-size: .8rem; letter-spacing: .05em; padding: 3px 10px;
+    border-radius: 999px; color: #fff; margin-bottom: 8px; }
+  .verdict.allowed { background: var(--allowed); }
+  .verdict.not_allowed { background: var(--not-allowed); }
+  .verdict.unclear { background: var(--unclear); }
+  .verdict.out_of_scope { background: var(--scope); }
+  .answer p { margin: 0 0 8px; }
+  .section { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
+  details { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  summary small { font-weight: 400; color: var(--muted); }
+  blockquote { margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; }
+  .owner { background: #fff6e8; border: 1px solid #f1d6a8; border-radius: 10px; padding: 10px 12px; }
+  .notes { font-size: .8rem; color: var(--muted); }
+  .error { color: var(--not-allowed); }
+  .thinking { color: var(--muted); font-style: italic; }
+  form { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 16px; }
+  .bar { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  textarea { flex: 1; resize: none; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; min-height: 46px; }
+  textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  form button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 0 18px; cursor: pointer; }
+  form button:disabled { opacity: .5; cursor: default; }
+  .count { max-width: 760px; margin: 4px auto 0; font-size: .75rem; color: var(--muted); text-align: right; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI Policy Checker</h1>
+  <p class="lead">Ask whether you may use an AI tool in a certain way. Answers come only from Fernhollow's AI policies and quote the clauses they rely on. (Fernhollow and its policies are fictional.)</p>
+  <div class="examples" id="examples"></div>
+  <div id="chat"></div>
+</main>
+
+<form id="form">
+  <div class="bar">
+    <textarea id="question" rows="1" maxlength="500" placeholder="e.g. Can I use Yak to reword a press release?" required></textarea>
+    <button id="send" type="submit">Ask</button>
+  </div>
+  <div class="count"><span id="count">0</span>/500</div>
+</form>
+
+<script>
+  const EXAMPLES = [
+    "Is Yak OK for rewording a press release that's already on our website?",
+    "Can I paste our database password into FernChat so it can help me debug my script?",
+    "Can I use NoteBuddy to record a call with an outside vendor?",
+    "How do I submit an expense claim for a client dinner?",
+  ];
+  const LABELS = { allowed: "ALLOWED", not_allowed: "NOT ALLOWED", unclear: "UNCLEAR", out_of_scope: "OUT OF SCOPE" };
+
+  const chat = document.getElementById("chat");
+  const form = document.getElementById("form");
+  const box = document.getElementById("question");
+  const send = document.getElementById("send");
+
+  // Makes an element with optional class and text. Text is set with textContent,
+  // so nothing the user or the model writes is ever run as HTML.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Draws one answer: verdict badge, explanation, quoted clauses and the owner if escalated.
+  // The fields match Answer.to_dict() in policy_checker/checker.py.
+  function renderAnswer(a) {
+    const card = el("div", "answer");
+    card.append(el("span", "verdict " + a.verdict, LABELS[a.verdict] || a.verdict));
+    card.append(el("p", "", a.explanation));
+    if (a.citations.length) {
+      card.append(el("div", "section", "Based on"));
+      for (const c of a.citations) {
+        const d = el("details");
+        d.open = true;
+        const s = el("summary", "", c.id + " ");
+        s.append(el("small", "", "(" + c.source + ")"));
+        d.append(s, el("blockquote", "", c.text));
+        card.append(d);
+      }
+    }
+    if (a.escalated_to) {
+      const o = a.escalated_to;
+      card.append(el("div", "section", "Sent for a decision to"));
+      const owner = el("div", "owner");
+      owner.append(el("strong", "", o.owner_name), document.createTextNode(", " + o.team + " · "));
+      const mail = el("a", "", o.contact);
+      mail.href = "mailto:" + o.contact;
+      owner.append(mail);
+      card.append(owner);
+    }
+    if (a.notes.length) card.append(el("p", "notes", "Checked in code: " + a.notes.join(" ")));
+    return card;
+  }
+
+  // Sends the question to the Worker (POST /api/check) and shows the answer or the error.
+  // The button is disabled while waiting so one click is one question.
+  async function ask(question) {
+    chat.append(el("div", "msg question", question));
+    const reply = el("div", "msg");
+    reply.append(el("div", "answer thinking", "Checking the policies..."));
+    chat.append(reply);
+    reply.scrollIntoView({ behavior: "smooth" });
+    send.disabled = true;
+    try {
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+      reply.replaceChildren(res.ok ? renderAnswer(data) : el("div", "answer error", data.error || "Something went wrong."));
+    } catch (e) {
+      reply.replaceChildren(el("div", "answer error", "Could not reach the checker. Check your connection and try again."));
+    }
+    send.disabled = false;
+    reply.scrollIntoView({ behavior: "smooth" });
+  }
+
+  // Adds the example-question buttons; clicking one asks it straight away.
+  // They come from tests/example_cases.yaml, so they show each kind of verdict.
+  function showExamples() {
+    const wrap = document.getElementById("examples");
+    for (const q of EXAMPLES) {
+      const b = el("button", "", q);
+      b.type = "button";
+      b.onclick = () => { if (!send.disabled) ask(q); };
+      wrap.append(b);
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = box.value.trim();
+    if (!q || send.disabled) return;
+    box.value = "";
+    document.getElementById("count").textContent = 0;
+    ask(q);
+  });
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+  box.addEventListener("input", () => { document.getElementById("count").textContent = box.value.length; });
+  showExamples();
+</script>
+</body>
+</html>

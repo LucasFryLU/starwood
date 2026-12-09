@@ -131,6 +131,14 @@ def check(question: str, llm: LLM | None = None, log: bool = True) -> Answer:
     return answer
 
 
+# The same steps as check() for async code, such as the Cloudflare Worker in web/.
+# The llm's complete_json is awaited; the caller logs the answer (a Worker has no log files).
+async def check_async(question: str, llm) -> Answer:
+    """Answer one question with an async LLM, e.g. AnthropicWorkerLLM."""
+    raw = await llm.complete_json(build_system_prompt(), build_user_message(question), response_schema())
+    return validate(question, raw)
+
+
 # Turns the LLM's raw dict into an Answer and fixes anything code can check:
 # unknown verdicts, made-up or replaced clause IDs, and escalation only for unclear answers.
 def validate(question: str, raw: dict) -> Answer:

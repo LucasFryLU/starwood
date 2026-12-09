@@ -1,0 +1,8 @@
+# Made by bundle_core.py from the kit folder before every dev/deploy
+src/policy_checker/
+src/kit_files.py
+
+# Wrangler
+node_modules/
+.wrangler/
+.dev.vars
