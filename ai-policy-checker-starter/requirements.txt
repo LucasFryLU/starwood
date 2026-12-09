@@ -1,0 +1,4 @@
+# Core dependencies for the AI Policy Checker
+pyyaml==6.0.4          # reads tests/example_cases.yaml
+python-dotenv==1.2.4   # loads API keys from .env
+pytest==9.2.0          # test runner (R6)

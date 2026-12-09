@@ -1,0 +1,12 @@
+tool,also_known_as,status,max_data_class,conditions
+FernChat,Fern; Fernhollow Assistant; the firm chatbot,approved,Confidential,Sign in with your firm account.
+Penloft,Pen Loft; Penloft Writer,approved,Internal,
+Yakbot,Yak; Yak Bot,approved,Public,Public information only.
+CodeLoom,Code Loom; CL,approved,Internal,Engineering staff only.
+MeetScribe,Scribe; Meet Scribe,approved,Confidential,Meeting assistant. The Meeting Assistant Policy applies.
+NoteBuddy,Note Buddy; NB,prohibited,,Meeting assistant. Stores recordings outside the firm's control.
+QuickScribe,Scribe; QS,prohibited,,"Meeting assistant, free browser extension. Never security reviewed."
+PixelForge,Pixel Forge,pilot,Public,Marketing team only during the pilot.
+LinguaBridge,Lingua; Lingua Bridge,under_review,,Security review in progress.
+DocuLens,Docu Lens; DL,approved,,
+SheetSage,Sheet Sage,Approved,internal,
