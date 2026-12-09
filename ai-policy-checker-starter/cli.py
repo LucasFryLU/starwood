@@ -5,7 +5,9 @@
     python cli.py --report                                     # summary for the policy team
 """
 import argparse
+import sys
 import textwrap
+import time
 
 from policy_checker import Answer, check
 from policy_checker.logbook import report
@@ -25,7 +27,21 @@ def format_answer(answer: Answer) -> str:
     return "\n".join(lines) + "\n"
 
 
+def ask(question: str) -> None:
+    """Check one question and print the answer, or a short error."""
+    print("Checking the policies...", flush=True)
+    start = time.time()
+    try:
+        answer = check(question)
+    except Exception as error:  # network, timeout, bad key, wrong model name...
+        print(f"Error after {time.time() - start:.0f}s: {type(error).__name__}: {error}")
+        return
+    print(format_answer(answer) + f"({time.time() - start:.1f}s)")
+
+
 def main() -> None:
+    # Git Bash on Windows buffers output, so print each line as soon as it is written.
+    sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description="Ask whether an AI use is allowed by policy.")
     parser.add_argument("question", nargs="?", help="your question; leave out for interactive mode")
     parser.add_argument("--report", action="store_true", help="summarise unclear and escalated questions")
@@ -34,11 +50,11 @@ def main() -> None:
     if args.report:
         print(report())
     elif args.question:
-        print(format_answer(check(args.question)))
+        ask(args.question)
     else:
         print("AI Policy Checker. Type a question, or press Enter on an empty line to quit.")
         while question := input("\n> ").strip():
-            print(format_answer(check(question)))
+            ask(question)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ from dotenv import load_dotenv
 
 load_dotenv()  # reads GEMINI_API_KEY / ANTHROPIC_API_KEY etc. from .env
 
+TIMEOUT_SECONDS = 60  # give up on a request after this long instead of hanging
+
 
 class LLM(Protocol):
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
@@ -24,7 +26,8 @@ class AnthropicLLM:
     def __init__(self, model: str | None = None):
         import anthropic  # imported here so the offline tests don't need it
 
-        self.client = anthropic.Anthropic()  # uses ANTHROPIC_API_KEY
+        # Uses ANTHROPIC_API_KEY. One retry on rate limits or server errors.
+        self.client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=1)
         self.model = model or os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
@@ -45,9 +48,18 @@ class AnthropicLLM:
 class GeminiLLM:
     def __init__(self, model: str | None = None):
         from google import genai  # imported here so the offline tests don't need it
+        from google.genai import types
 
-        self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        self.client = genai.Client(
+            api_key=os.getenv("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(
+                timeout=TIMEOUT_SECONDS * 1000,  # milliseconds
+                retry_options=types.HttpRetryOptions(attempts=2),  # one retry on rate limits or server errors
+            ),
+        )
         self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+        # Gemini 3 models think before answering; "low" keeps a question to a few seconds.
+        self.thinking = os.getenv("GEMINI_THINKING", "low").upper()
 
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         from google.genai import types
@@ -60,6 +72,7 @@ class GeminiLLM:
                 # Structured output: ask for JSON that matches `schema`.
                 response_mime_type="application/json",
                 response_json_schema=schema,
+                thinking_config=types.ThinkingConfig(thinking_level=self.thinking),
             ),
         )
         if not response.text:
