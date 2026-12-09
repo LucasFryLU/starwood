@@ -15,6 +15,7 @@
     --not-allowed: #c2261d;  --not-allowed-bg: #fdecea;
     --unclear: #b45309;      --unclear-bg: #fff4e0;
     --scope: #475467;        --scope-bg: #eef0f4;
+    --sky-back: #e3e4f3; --sky-front: #d8daee;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -24,8 +25,15 @@
       --not-allowed: #f87171;  --not-allowed-bg: #34161a;
       --unclear: #fbbf24;      --unclear-bg: #33260e;
       --scope: #a3acbf;        --scope-bg: #232838;
+      --sky-back: #151827; --sky-front: #1b1f33;
     }
   }
+
+  /* ---------- NYC skyline background: two flat layers, fixed to the bottom, kept faint ---------- */
+  .skyline { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: min(42vh, 340px); z-index: 0; pointer-events: none; }
+  .sky-back { fill: var(--sky-back); }
+  .sky-front { fill: var(--sky-front); }
+  main { position: relative; z-index: 1; }  /* the chat sits above the skyline */
 
   /* ---------- Page layout ---------- */
   * { box-sizing: border-box; }
@@ -141,8 +149,8 @@
   .answer.error { --tone: var(--not-allowed); color: var(--not-allowed); }
 
   /* ---------- Question box ---------- */
-  form { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 20px 18px;
-    background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  form { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; padding: 14px 20px 18px;
+    background: linear-gradient(to top, color-mix(in srgb, var(--bg) 70%, transparent) 50%, transparent); }
   .composer { max-width: 800px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
   .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -170,6 +178,13 @@
 </style>
 </head>
 <body>
+<!-- Background: a simple New York skyline silhouette (Empire State, Chrysler, One World Trade Center),
+     drawn as one inline SVG so there is no image file to load. -->
+<svg class="skyline" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path class="sky-back" d="M0 300V211h46V300zM46 300V162h30V300zM53 162v-17h15v8zM77 300V219h28V300zM105 300V219h41V300zM146 300V202h33V300zM179 300V224h51V300zM230 300V193h34V300zM264 300V159h45V300zM310 300V156h32V300zM343 300V218h49V300zM392 300V151h29V300zM399 151v-18h14v16zM424 300V171h46V300zM473 300V192h49V300zM485 192v-10h24v19zM523 300V157h31V300zM557 300V137h47V300zM604 300V165h33V300zM639 300V168h35V300zM674 300V187h46V300zM723 300V222h55V300zM780 300V141h56V300zM836 300V148h45V300zM884 300V139h44V300zM930 300V171h27V300zM957 300V223h57V300zM971 223v-12h28v10zM1015 300V180h51V300zM1069 300V209h31V300zM1102 300V175h34V300zM1138 300V185h52V300zM1193 300V211h40V300zM1203 211v-10h20v11zM1234 300V168h26V300zM1261 300V194h42V300zM1271 194v-14h21v16zM1305 300V214h46V300zM1351 300V131h55V300zM1409 300V179h51V300zM1463 300V223h51V300zM1476 223v-11h25v15zM1515 300V187h33V300zM1548 300V158h26V300zM1554 158v-9h13v13zM1574 300V204h30V300z"/>
+  <path class="sky-back" d="M522 300V150h10v-30h8v-22h6v-14h28v14h6v22h8v30h10V300zM554 84v-18h12v18zM557 66v-22h6v22zM559 44v-26h2v26zM734 300V150h6v-14h40v14h6V300zM740.0 136a20.0 22.0 0 0 1 40 0zM743.5 119.2a16.5 18.150000000000002 0 0 1 33 0zM747.0 105.34a13.0 14.3 0 0 1 26 0zM750.5 94.42a9.5 10.450000000000001 0 0 1 19 0zM754.0 86.44a6.0 6.6000000000000005 0 0 1 12 0zM758.5 85.39999999999999l1.5 -40l1.5 40zM1150 300V240L1160 50h40L1210 240V300zM1178.5 50v-50h3v50z"/>
+  <path class="sky-front" d="M0 300V189h58V300zM61 300V195h58V300zM120 300V195h41V300zM162 300V203h36V300zM198 300V255h64V300zM265 300V182h58V300zM323 300V252h63V300zM339 252v-11h31v22zM387 300V257h68V300zM457 300V185h58V300zM516 300V223h70V300zM586 300V225h59V300zM645 300V220h46V300zM693 300V252h31V300zM724 300V247h55V300zM782 300V258h34V300zM816 300V234h43V300zM859 300V212h60V300zM922 300V251h56V300zM979 300V217h47V300zM991 217v-13h23v8zM1029 300V243h37V300zM1038 243v-9h18v8zM1066 300V198h59V300zM1081 198v-16h29v11zM1128 300V236h62V300zM1191 300V211h56V300zM1205 211v-14h28v11zM1247 300V185h47V300zM1294 300V237h43V300zM1337 300V242h32V300zM1345 242v-12h16v8zM1371 300V211h48V300zM1383 211v-9h24v11zM1420 300V184h30V300zM1453 300V185h38V300zM1492 300V237h54V300zM1548 300V182h44V300zM1559 182v-11h22v10zM1593 300V199h54V300z"/>
+</svg>
 <aside class="tools" id="tools" aria-label="AI tools">
   <div class="tools-title">AI tools</div>
   <p class="tools-sub">Click one to ask about it.</p>
