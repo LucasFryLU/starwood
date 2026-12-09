@@ -44,3 +44,66 @@ Set `LLM_PROVIDER` in `.env`:
 | `policy_checker/logbook.py` | JSONL logs and the `--report` summary |
 | `cli.py` | Command line interface |
 | `web/` | Web version on Cloudflare Workers (chat page + `POST /api/check`); see `web/README.md` |
+
+## Reading the type hints (`question: str`, `raw: dict`, `-> tuple[...]`)
+
+Python lets you label what type each argument and return value should be. These labels are
+called **type hints**. Python does not check them while running; they are documentation that
+editors and tools (and interviewers) can read. The pattern is:
+
+```python
+def name(argument: type, other: type = default) -> return_type:
+```
+
+Read `argument: type` as "argument, which is a type", and `-> return_type` as "and it gives back a return_type".
+
+### `validate(question: str, raw: dict) -> Answer` (checker.py)
+
+- `question: str`: the employee's question, a string, e.g. `"Can I use Doculense on a contract?"`.
+- `raw: dict`: the LLM's reply, already parsed from JSON into a dictionary (key → value pairs), e.g.
+  `{"verdict": "unclear", "cited_clauses": ["AUP-3.2"], "explanation": "...", "escalate_to": "approved_tools"}`.
+  Its keys are fixed by `response_schema()`, so we know what to look for.
+- `-> Answer`: it returns an `Answer` object (the dataclass at the top of checker.py).
+
+So: "validate takes the question text and the model's raw dictionary, and returns a checked Answer."
+`check(question: str, llm: LLM | None = None, log: bool = True) -> Answer` reads the same way;
+`LLM | None = None` means "an LLM object, or None, and None if you leave it out".
+
+### Tuple returns: `find_tools(...) -> tuple[list[Tool], dict[str, list[str]]]` (lookups.py)
+
+A **tuple** is a fixed group of values returned together. Here the function returns two things at once:
+
+1. `list[Tool]`: a list of `Tool` objects, the tools the question names.
+2. `dict[str, list[str]]`: a dictionary whose keys are strings (a name) and whose values are lists
+   of strings (the tools that share that name). These are the ambiguous names.
+
+Example, for `"Can I use Scribe in a stand-up?"`:
+
+```python
+tools, ambiguous = find_tools("Can I use Scribe in a stand-up?", TOOLS)
+# tools     == [Tool(name="MeetScribe", ...), Tool(name="QuickScribe", ...)]
+# ambiguous == {"scribe": ["MeetScribe", "QuickScribe"]}
+```
+
+The line `tools, ambiguous = ...` **unpacks** the tuple: the first value goes into `tools`, the second
+into `ambiguous`. The same idea appears in:
+
+- `parse_overrides(...) -> tuple[dict[str, str], dict[str, str]]` (policies.py): returns
+  `(replaced_by, added_to)`, e.g. `({"MAP-3.2": "ADD-2"}, {"ADD-5": "AUP-3.2"})`, unpacked as
+  `REPLACED_BY, ADDED_TO = parse_overrides(CLAUSES)` in checker.py.
+- `find_misspelled_tools(...) -> list[tuple[str, Tool]]` (lookups.py): a list of pairs, each
+  `(word as typed, Tool)`, e.g. `[("Doculense", Tool(name="DocuLens", ...))]`.
+
+### Other hints you will see
+
+| Hint | Meaning | Example value |
+| --- | --- | --- |
+| `list[str]` | a list of strings | `["Yak", "Yak Bot"]` |
+| `dict[str, Clause]` | keys are strings, values are `Clause` objects | `{"AUP-3.2": Clause(...)}` |
+| `dict[str, dict]` | keys are strings, values are dictionaries | `{"legal": {"owner_name": "Tomas Herrera", ...}}` |
+| `dict \| None` | a dictionary, or `None` (nothing) | `Answer.escalated_to` is `None` unless the answer is unclear |
+| `-> None` | returns nothing; the function just does something (prints, writes a file) | `log_answer()` |
+
+**One-line version for the interview:** "The hints say what goes in and what comes out. `raw: dict`
+is the model's JSON reply as a dictionary, and `tuple[list[Tool], dict[...]]` means the function hands
+back two results at once, which I unpack into two variables."

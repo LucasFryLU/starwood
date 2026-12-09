@@ -7,20 +7,29 @@
 """
 from dataclasses import asdict, dataclass, field
 
-from . import logbook
-from .llm import LLM, get_llm
-from .lookups import find_misspelled_tools, find_tools, load_owners, load_tools
-from .policies import find_policy_issues, parse_clauses, parse_overrides
+from . import logbook  # logbook.py: log_answer() writes the JSONL logs
+from .llm import LLM, get_llm  # llm.py: the LLM interface and the provider chosen in .env
+from .lookups import find_misspelled_tools, find_tools, load_owners, load_tools  # lookups.py: the CSVs
+from .policies import find_policy_issues, parse_clauses, parse_overrides  # policies.py: the clauses
 
 VERDICTS = ["allowed", "not_allowed", "unclear", "out_of_scope"]
 
-CLAUSES = parse_clauses()
-REPLACED_BY, ADDED_TO = parse_overrides(CLAUSES)
-POLICY_ISSUES = find_policy_issues(CLAUSES, REPLACED_BY, ADDED_TO)
-TOOLS = load_tools()
-OWNERS = load_owners()
+# Read once, when this module is first imported, then reused for every question.
+CLAUSES = parse_clauses()  # parse_clauses() from policies.py: {"AUP-3.2": Clause, ...}
+REPLACED_BY, ADDED_TO = parse_overrides(CLAUSES)  # parse_overrides() from policies.py: addendum overrides
+POLICY_ISSUES = find_policy_issues(CLAUSES, REPLACED_BY, ADDED_TO)  # find_policy_issues() from policies.py
+TOOLS = load_tools()  # load_tools() from lookups.py: list of Tool, one per row of approved_tools.csv
+OWNERS = load_owners()  # load_owners() from lookups.py: {"legal": {owner_name, team, contact}, ...}
 
 
+# Class: Answer (dataclass)
+# What:  The checker's final result for one question: verdict, explanation, quoted clauses,
+#        escalation owner and notes on what the code corrected.
+# Fields: citations is a list of dicts {"id", "source", "text"} built from Clause (policies.py);
+#         escalated_to is a row of owners.csv (load_owners() in lookups.py) plus its "topic".
+# Used by: cli.py (format_answer), web/src/worker.py (returned as JSON), logbook.py (make_record).
+# Why:   A dataclass gives named, typed fields with no boilerplate, and one shared shape
+#        for the CLI, the web API and the logs.
 @dataclass
 class Answer:
     question: str
@@ -30,8 +39,10 @@ class Answer:
     escalated_to: dict | None = None  # the owners.csv row, plus "topic"
     notes: list[str] = field(default_factory=list)  # what the code corrected
 
-    # Converts the Answer into a plain dict using dataclasses.asdict.
-    # Handy for printing as JSON or returning from a web API later.
+    # Method: Answer.to_dict() -> dict
+    # What:   Turns this Answer into a plain dict (nested lists and dicts included).
+    # Uses:   asdict() from Python's dataclasses module.
+    # Why:    json.dumps() and the Worker's Response.json() need plain dicts, not objects.
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -53,10 +64,13 @@ Rules:
 8. explanation: two or three plain sentences a non-technical employee can follow."""
 
 
-# Builds the JSON schema the LLM must fill in: verdict, cited clauses, explanation, escalate_to.
-# The enums limit verdict to the four allowed values and escalate_to to topics in owners.csv (or 'none').
+# Function: response_schema() -> dict
+# What:   Builds the JSON schema the LLM's reply must follow: verdict, cited_clauses,
+#         explanation, escalate_to.
+# Uses:   VERDICTS and OWNERS (this file; OWNERS comes from load_owners() in lookups.py).
+# Why:    Both providers in llm.py enforce this schema (structured output), so the reply always
+#         parses, and the enums stop the model inventing a verdict or an owner topic.
 def response_schema() -> dict:
-    """JSON schema the LLM's answer must follow."""
     return {
         "type": "object",
         "properties": {
@@ -70,10 +84,13 @@ def response_schema() -> dict:
     }
 
 
-# Writes every clause as one line 'ID: text' so the LLM sees all the policies.
-# Clauses the addendum replaces or adds to get a [REPLACED BY X] / [ADDS TO X] tag.
+# Function: policy_text() -> str
+# What:   Writes every clause as one line "ID: text" for the system prompt.
+# Uses:   CLAUSES, REPLACED_BY, ADDED_TO (this file; built by parse_clauses() and
+#         parse_overrides() in policies.py). Each clause is a Clause object from policies.py.
+# Why:    The addendum overrides are worked out in code and shown as [REPLACED BY X] /
+#         [ADDS TO X] tags, so the model does not have to work them out itself.
 def policy_text() -> str:
-    """Every clause, with addendum overrides marked."""
     lines = []
     for clause in CLAUSES.values():
         mark = ""
@@ -85,12 +102,17 @@ def policy_text() -> str:
     return "\n".join(lines)
 
 
-# Collects facts found in code for this question: matching tools with status and data class.
-# Also lists misspelled and ambiguous tool names and known problems in the CSV or policies, for the LLM to weigh.
+# Function: lookup_text(question: str) -> str
+# What:   Collects the facts code can find for this question, one per line: misspelled tool
+#         names, each matching tool's status and data class, ambiguous names, data problems.
+# Input:  question, the employee's question as typed.
+# Uses:   find_tools() and find_misspelled_tools() from lookups.py, which return Tool objects
+#         (lookups.py); TOOLS and POLICY_ISSUES from this file.
+# Why:    Lookups are exact in code and unreliable in an LLM, so the code does them and hands
+#         the model the results instead of asking it to read the CSV.
 def lookup_text(question: str) -> str:
-    """Facts found in code for this question: tools mentioned, data problems."""
-    tools, ambiguous = find_tools(question, TOOLS)
-    guesses = find_misspelled_tools(question, TOOLS, tools)
+    tools, ambiguous = find_tools(question, TOOLS)  # find_tools() from lookups.py: exact name/alias matches
+    guesses = find_misspelled_tools(question, TOOLS, tools)  # find_misspelled_tools() from lookups.py: typos
     lines = [
         f"- '{typed}' is not an exact name in the Approved Tools List. Closest listed tool: {tool.name}, "
         f"assumed from '{typed}'. Say in the explanation that you took '{typed}' to mean {tool.name}."
@@ -110,14 +132,18 @@ def lookup_text(question: str) -> str:
     return "\n".join(lines)
 
 
-# Joins the rules and every policy clause into the system prompt.
-# It is identical for every question, so it is sent first as a stable prefix.
+# Function: build_system_prompt() -> str
+# What:   Joins the rules (SYSTEM_PROMPT) and every clause (policy_text()) into the system prompt.
+# Why:    The text is the same for every question, so it is sent as a stable first part and
+#         the question-specific facts go in the user message.
 def build_system_prompt() -> str:
     return f"{SYSTEM_PROMPT}\n\n<policy_clauses>\n{policy_text()}\n</policy_clauses>"
 
 
-# Joins the lookup facts and the question into the per-question message.
-# XML-style tags keep the employee's question clearly separate from the rules.
+# Function: build_user_message(question: str) -> str
+# What:   Builds the per-question message: lookup_text() facts plus the question itself.
+# Why:    The XML-style tags (<tool_lookup>, <question>) keep the employee's words clearly
+#         apart from the rules, so the model treats the question as data, not instructions.
 def build_user_message(question: str) -> str:
     return (
         f"<tool_lookup>\n{lookup_text(question)}\n</tool_lookup>\n\n"
@@ -125,29 +151,44 @@ def build_user_message(question: str) -> str:
     )
 
 
-# Main entry point: build the prompt, make one LLM call, then validate the reply in code.
-# Logs the result unless log=False (tests); pass a fake llm to test without an API key.
+# Function: check(question: str, llm: LLM | None = None, log: bool = True) -> Answer
+# What:   The main entry point: build the prompt, make one LLM call, validate the reply, log it.
+# Inputs: question; llm, any object with complete_json() (the LLM protocol in llm.py),
+#         defaulting to get_llm() from llm.py; log=False skips the log files (used by tests).
+# Output: an Answer (this file).
+# Uses:   get_llm() from llm.py, logbook.log_answer() from logbook.py.
+# Why:    The llm can be passed in, so tests use a fake model and need no API key.
 def check(question: str, llm: LLM | None = None, log: bool = True) -> Answer:
-    """Answer one question. Pass `llm` to use a different model (or a fake in tests)."""
+    # get_llm() from llm.py picks the provider; complete_json() is that provider's method in llm.py.
     raw = (llm or get_llm()).complete_json(build_system_prompt(), build_user_message(question), response_schema())
     answer = validate(question, raw)
     if log:
-        logbook.log_answer(answer)
+        logbook.log_answer(answer)  # log_answer() from logbook.py
     return answer
 
 
-# The same steps as check() for async code, such as the Cloudflare Worker in web/.
-# The llm's complete_json is awaited; the caller logs the answer (a Worker has no log files).
+# Function: check_async(question: str, llm) -> Answer   (async)
+# What:   The same steps as check(), for async code such as the Cloudflare Worker.
+# Input:  llm, an object whose complete_json() is async: AnthropicWorkerLLM from llm.py.
+# Output: an Answer (this file). It does not log: a Worker has no disk, so
+#         web/src/worker.py prints the record instead.
+# Why:    A Worker waits on the network with await, so it needs an async version; the
+#         prompt building and validate() are shared, so both versions give the same answers.
 async def check_async(question: str, llm) -> Answer:
-    """Answer one question with an async LLM, e.g. AnthropicWorkerLLM."""
+    # complete_json() here is AnthropicWorkerLLM.complete_json() from llm.py (async, so awaited).
     raw = await llm.complete_json(build_system_prompt(), build_user_message(question), response_schema())
     return validate(question, raw)
 
 
-# Turns the LLM's raw dict into an Answer and fixes anything code can check:
-# unknown verdicts, made-up or replaced clause IDs, and escalation only for unclear answers.
+# Function: validate(question: str, raw: dict) -> Answer
+# What:   Turns the LLM's raw reply into an Answer and fixes what code can check: unknown
+#         verdicts, made-up or replaced clause IDs, citations on out-of-scope answers,
+#         and escalation (only unclear answers, only to a real owners.csv topic).
+# Inputs: question; raw, the dict the LLM returned (keys from response_schema()).
+# Output: an Answer (this file), with quoted clause text from CLAUSES (policies.py).
+# Why:    The model can make mistakes; every rule that code can check is enforced here,
+#         and each correction is recorded in Answer.notes.
 def validate(question: str, raw: dict) -> Answer:
-    """Turn the LLM's raw answer into an Answer, fixing what code can check."""
     notes = []
     verdict = raw.get("verdict")
     if verdict not in VERDICTS:
@@ -178,5 +219,6 @@ def validate(question: str, raw: dict) -> Answer:
     else:
         escalated_to = None  # only unclear answers are escalated
 
+    # Each CLAUSES[c] is a Clause from policies.py: quote its file and text, not the model's version.
     citations = [{"id": c, "source": CLAUSES[c].source, "text": CLAUSES[c].text} for c in cited]
     return Answer(question, verdict, raw.get("explanation", ""), citations, escalated_to, notes)

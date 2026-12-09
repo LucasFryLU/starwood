@@ -9,16 +9,20 @@ QUESTIONS_LOG = LOG_DIR / "questions.jsonl"
 ESCALATIONS_LOG = LOG_DIR / "escalations.jsonl"
 
 
-# Appends one record as a JSON line to the given file (JSONL format).
-# Creates the logs folder first if it does not exist yet.
+# Function: _append(path: Path, record: dict) -> None
+# What:   Appends one record as a JSON line (JSONL), creating the logs folder if needed.
+# Why:    One line per record means appending never rewrites the file.
 def _append(path: Path, record: dict) -> None:
     path.parent.mkdir(exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
 
-# Builds the summary of one answer that goes in the question log.
-# Shared by the CLI (written to questions.jsonl) and the Worker (printed to Cloudflare's logs).
+# Function: make_record(answer: Answer) -> dict
+# What:   Builds the log summary of one Answer (checker.py): time, question, verdict, cited
+#         IDs, escalation topic, notes.
+# Used by: log_answer() here (CLI) and web/src/worker.py (printed to Cloudflare's logs).
+# Why:    One shared record shape for the file log and the web log.
 def make_record(answer) -> dict:
     return {
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -31,8 +35,10 @@ def make_record(answer) -> dict:
     }
 
 
-# Writes a summary of every answer to questions.jsonl (R5).
-# If the answer was escalated, also writes the owner details to escalations.jsonl (R4).
+# Function: log_answer(answer: Answer) -> None
+# What:   Writes the record to logs/questions.jsonl (R5) and, if escalated, the owner
+#         details to logs/escalations.jsonl (R4).
+# Used by: check() in checker.py.
 def log_answer(answer) -> None:
     record = make_record(answer)
     _append(QUESTIONS_LOG, record)
@@ -40,18 +46,19 @@ def log_answer(answer) -> None:
         _append(ESCALATIONS_LOG, {**record, "owner": answer.escalated_to, "explanation": answer.explanation})
 
 
-# Reads a JSONL file back into a list of dicts, one per line.
-# Returns an empty list if nothing has been logged yet.
+# Function: read_log(path: Path = QUESTIONS_LOG) -> list[dict]
+# What:   Reads a JSONL log back into a list of dicts; an empty list if nothing is logged yet.
 def read_log(path: Path = QUESTIONS_LOG) -> list[dict]:
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-# Builds the plain-text report for the policy team from the question log.
-# Counts verdicts, groups escalated questions by owner topic, and lists the clauses involved most.
+# Function: report(path: Path = QUESTIONS_LOG) -> str
+# What:   The plain-text report for the policy team: verdict counts, escalated questions by
+#         owner topic, and the clauses most involved in unclear answers.
+# Used by: cli.py (python cli.py --report).
 def report(path: Path = QUESTIONS_LOG) -> str:
-    """Plain-text summary for the policy team."""
     records = read_log(path)
     if not records:
         return "No questions logged yet."

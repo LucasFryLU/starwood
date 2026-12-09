@@ -18,6 +18,10 @@ STATUSES = {"approved", "pilot", "under_review", "prohibited"}
 DATA_CLASSES = ["Public", "Internal", "Confidential", "Restricted"]  # least to most sensitive
 
 
+# Class: Tool (dataclass)
+# What:  One row of approved_tools.csv, cleaned up, plus any problems found in that row.
+# Used by: checker.py (TOOLS, lookup_text), web/src/worker.py (GET /api/tools).
+# Why:   Named fields (tool.status) read better than CSV dicts and catch typos early.
 @dataclass
 class Tool:
     name: str
@@ -28,8 +32,12 @@ class Tool:
     issues: list[str] = field(default_factory=list)  # problems found in the CSV row
 
 
-# Reads approved_tools.csv into Tool objects, fixing casing like 'Approved' -> 'approved'.
-# Records problems in each row, such as an unknown status or a missing max_data_class.
+# Function: load_tools(path: Path = TOOLS_CSV) -> list[Tool]
+# What:   Reads approved_tools.csv into Tool objects, normalising casing ("Approved" ->
+#         "approved") and recording problems such as a missing max_data_class.
+# Used by: checker.py, once at import (TOOLS).
+# Why:    The CSV has inconsistent values; cleaning them once here means the rest of the
+#         code, and the LLM, see consistent data.
 def load_tools(path: Path = TOOLS_CSV) -> list[Tool]:
     tools = []
     with open(path, newline="", encoding="utf-8") as f:
@@ -56,15 +64,14 @@ def load_tools(path: Path = TOOLS_CSV) -> list[Tool]:
     return tools
 
 
-# Builds a map from every lower-cased name and alias to its tools, then searches the question.
-# Uses word boundaries so 'Scribe' doesn't match inside 'MeetScribe'; names with two tools are ambiguous.
+# Function: find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, list[str]]]
+# What:   Finds the tools a question names exactly, by official name or alias.
+# Output: a pair: (the matching Tool objects, the ambiguous names), e.g.
+#         ([Tool(name="MeetScribe", ...)], {"scribe": ["MeetScribe", "QuickScribe"]}).
+# Used by: lookup_text() in checker.py.
+# Why:    Word boundaries (\b) stop "Scribe" matching inside "MeetScribe"; a name listed for
+#         two tools is returned as ambiguous, so the model says it is unclear which is meant.
 def find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, list[str]]]:
-    """Find the tools a question mentions, by official name or any alias.
-
-    Returns (matched tools, ambiguous names). A name is ambiguous when it
-    belongs to more than one tool, e.g. "Scribe" is listed for both
-    MeetScribe and QuickScribe.
-    """
     by_name: dict[str, list[Tool]] = {}
     for tool in tools:
         for name in [tool.name, *tool.aliases]:
@@ -87,14 +94,17 @@ FUZZY_CUTOFF = 0.85
 FUZZY_MIN_LENGTH = 5
 
 
-# Lower-cases and drops spaces, hyphens and dots, so "Docu-Lens" and "doculens" compare equal.
-# Used on both the tool names and the question's words before fuzzy matching.
+# Function: _squash(text: str) -> str
+# What:   Lower-cases and drops spaces, hyphens and dots: "Docu-Lens" -> "doculens".
+# Why:    Used on tool names and question words alike, so spacing and case do not hide a match.
 def _squash(text: str) -> str:
     return re.sub(r"[\s\-.]", "", text.lower())
 
 
-# Finds tools the question names with a typo, e.g. "Doculense" -> DocuLens, using difflib.
-# Returns (word as typed, tool) pairs; the lookup then tells the model which tool it assumed.
+# Function: find_misspelled_tools(question, tools: list[Tool], already: list[Tool]) -> list[tuple[str, Tool]]
+# What:   Finds tools named with a typo, e.g. "Doculense" -> DocuLens, using difflib.
+# Output: (word as typed, Tool) pairs; already holds the tools find_tools() found exactly.
+# Used by: lookup_text() in checker.py, which tells the model which tool it assumed.
 def find_misspelled_tools(question: str, tools: list[Tool], already: list[Tool]) -> list[tuple[str, Tool]]:
     # Every name and alias of 5+ letters, squashed, with the tool(s) it belongs to.
     owners: dict[str, list[Tool]] = {}
@@ -125,9 +135,10 @@ def find_misspelled_tools(question: str, tools: list[Tool], already: list[Tool])
     return guesses
 
 
-# Reads owners.csv into a dict keyed by topic.
-# Each value is the full CSV row: owner_name, team and contact.
+# Function: load_owners(path: Path = OWNERS_CSV) -> dict[str, dict]
+# What:   Reads owners.csv into a dict keyed by topic, e.g. owners["legal"]["contact"].
+# Used by: checker.py (OWNERS: the escalate_to enum in response_schema() and validate()).
+# Why:    Looking an owner up by topic is one dict access, with no searching.
 def load_owners(path: Path = OWNERS_CSV) -> dict[str, dict]:
-    """Return owners keyed by topic, e.g. owners["legal"]["contact"]."""
     with open(path, newline="", encoding="utf-8") as f:
         return {row["topic"].strip(): row for row in csv.DictReader(f)}

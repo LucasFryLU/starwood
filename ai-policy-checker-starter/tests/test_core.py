@@ -1,7 +1,7 @@
 """Tests for the deterministic parts. No LLM, no API key, runs in a second."""
-from policy_checker import checker
-from policy_checker.checker import CLAUSES, REPLACED_BY, ADDED_TO, POLICY_ISSUES, TOOLS
-from policy_checker.lookups import find_misspelled_tools, find_tools
+from policy_checker import checker  # checker.py: check(), lookup_text(), build_user_message() ...
+from policy_checker.checker import CLAUSES, REPLACED_BY, ADDED_TO, POLICY_ISSUES, TOOLS  # data read once in checker.py
+from policy_checker.lookups import find_misspelled_tools, find_tools  # lookups.py: tool-name matching
 
 
 # Checks the parser found clauses from every document and their source file.
@@ -86,7 +86,7 @@ def test_validation_fixes_llm_mistakes():
         "explanation": "...",
         "escalate_to": "legal",
     }
-    answer = checker.check("q", llm=FakeLLM(raw), log=False)
+    answer = checker.check("q", llm=FakeLLM(raw), log=False)  # check() from checker.py, with the fake model
     assert [c["id"] for c in answer.citations] == ["ADD-2"]  # replaced, fake dropped, deduped
     assert answer.escalated_to is None  # only unclear answers escalate
     assert answer.citations[0]["text"].startswith("Replaces MAP-3.2")
@@ -96,7 +96,7 @@ def test_validation_fixes_llm_mistakes():
 # falling back to the 'general' owner from owners.csv.
 def test_unclear_is_always_escalated():
     raw = {"verdict": "unclear", "cited_clauses": [], "explanation": "...", "escalate_to": "none"}
-    answer = checker.check("q", llm=FakeLLM(raw), log=False)
+    answer = checker.check("q", llm=FakeLLM(raw), log=False)  # check() from checker.py, with the fake model
     assert answer.escalated_to["topic"] == "general"
     assert answer.escalated_to["contact"] == "ai-governance@fernhollow.example"
 
@@ -105,7 +105,7 @@ def test_unclear_is_always_escalated():
 # and are not escalated.
 def test_out_of_scope_cites_nothing():
     raw = {"verdict": "out_of_scope", "cited_clauses": ["AUP-1.3"], "explanation": "...", "escalate_to": "none"}
-    answer = checker.check("q", llm=FakeLLM(raw), log=False)
+    answer = checker.check("q", llm=FakeLLM(raw), log=False)  # check() from checker.py, with the fake model
     assert answer.citations == [] and answer.escalated_to is None
 
 
@@ -120,8 +120,8 @@ def test_prompt_contains_lookup_facts():
 # Checks a Gemini 504 on the main model makes the checker try the backup model,
 # and that a bad request (400) is raised straight away instead of being retried.
 def test_gemini_falls_back_on_outage():
-    from google.genai import errors
-    from policy_checker.llm import GeminiLLM
+    from google.genai import errors  # the google-genai SDK's error classes
+    from policy_checker.llm import GeminiLLM  # llm.py: the Gemini provider under test
 
     gemini = object.__new__(GeminiLLM)  # skip __init__, so no API key is needed
     gemini.models = ["main", "backup"]

@@ -19,23 +19,38 @@ except ImportError:
 TIMEOUT_SECONDS = 30  # give up on a request after this long instead of hanging
 
 
+# Class: LLMUnavailable (an Exception)
+# What:  Raised when the provider is down, overloaded, rate limiting or timing out.
+# Used by: cli.py (prints "busy, try again"), web/src/worker.py (returns 503),
+#          tests/test_cases.py (skips the case instead of failing it).
+# Why:   An outage is not a wrong answer, so callers handle it differently from real errors.
 class LLMUnavailable(Exception):
     """The provider is down, overloaded, rate limiting or timing out.
 
     This is not a wrong answer, so the tests skip instead of failing."""
 
 
+# Class: LLM (a typing.Protocol, an interface)
+# What:  Describes what every provider must offer: complete_json(system, user, schema) -> dict.
+# Used by: check() in checker.py, which only relies on this method.
+# Why:   Any class with that method fits (AnthropicLLM, GeminiLLM, the FakeLLM in the tests),
+#        so swapping provider means adding one class here, without changing the checker.
 class LLM(Protocol):
-    # Interface only: every provider class must have this method with this signature.
-    # It takes the system prompt, user message and JSON schema, and returns the parsed answer dict.
+    # Method: complete_json(system: str, user: str, schema: dict) -> dict
+    # What:   Sends the system prompt and user message, and returns the model's reply as a dict
+    #         that matches schema (response_schema() in checker.py).
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
-        """Send the prompt and return the model's answer as a dict matching `schema`."""
         ...
 
 
+# Class: AnthropicLLM
+# What:  The Claude provider for the CLI and tests, using the official anthropic SDK.
+# Settings: ANTHROPIC_API_KEY and ANTHROPIC_MODEL from .env (default claude-haiku-5-5).
+# Why:   Picked by get_llm() when LLM_PROVIDER=anthropic.
 class AnthropicLLM:
-    # Creates the Anthropic client from ANTHROPIC_API_KEY with a timeout and one retry.
-    # The model comes from ANTHROPIC_MODEL in .env, defaulting to claude-haiku-5-5.
+    # Method: AnthropicLLM.__init__(model: str | None = None)
+    # What:   Creates the SDK client with a 30-second timeout and one retry.
+    # Why:    The SDK is imported here, not at the top, so the offline tests run without it.
     def __init__(self, model: str | None = None):
         import anthropic  # imported here so the offline tests don't need it
 
@@ -43,8 +58,9 @@ class AnthropicLLM:
         self.client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=1)
         self.model = model or os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
-    # Sends one request to Claude with structured output so the reply is JSON matching the schema.
-    # Outages become LLMUnavailable; a refusal raises an error; otherwise the text is parsed as JSON.
+    # Method: AnthropicLLM.complete_json(system, user, schema) -> dict
+    # What:   One Messages API call with structured output, so the reply is JSON matching schema.
+    # Errors: connection, rate limit and server errors become LLMUnavailable; a refusal raises.
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         import anthropic
 
@@ -65,22 +81,26 @@ class AnthropicLLM:
         return json.loads(text)
 
 
+# Class: AnthropicWorkerLLM
+# What:  The Claude provider for the Cloudflare Worker (web/src/worker.py). Same request as
+#        AnthropicLLM, but async, sent with the Worker's own fetch().
+# Why:   The anthropic SDK is built for normal Python, so the Worker calls the Messages API
+#        as plain JSON over HTTP; waiting on fetch() uses no CPU time on Cloudflare.
 class AnthropicWorkerLLM:
-    """Claude for the Cloudflare Worker (web/). Same job as AnthropicLLM, but async.
-
-    The anthropic SDK is built for normal Python, so here we call the Messages API
-    with the Worker's own fetch(), which waits on the network without using CPU time."""
 
     API_URL = "https://api.anthropic.com/v1/messages"
 
-    # Keeps the API key and model given by the Worker (a secret and a var in wrangler.jsonc).
-    # Nothing is read from .env here: a Worker has no .env file.
+    # Method: AnthropicWorkerLLM.__init__(api_key: str, model: str = "claude-haiku-5-5")
+    # What:   Keeps the key and model the Worker passes in (a secret and a var in wrangler.jsonc).
+    # Why:    A Worker has no .env file, so nothing is read from the environment here.
     def __init__(self, api_key: str, model: str = "claude-haiku-5-5"):
         self.api_key = api_key
         self.model = model
 
-    # Sends the same request as AnthropicLLM.complete_json, as plain JSON over HTTP.
-    # 429/5xx/529 become LLMUnavailable, other errors raise, and the reply text is parsed as JSON.
+    # Method: AnthropicWorkerLLM.complete_json(system, user, schema) -> dict   (async)
+    # What:   Posts the same body as AnthropicLLM to api.anthropic.com and parses the reply.
+    # Uses:   fetch() from the workers module, which only exists inside Cloudflare.
+    # Errors: HTTP 429 and 5xx become LLMUnavailable; other errors and refusals raise.
     async def complete_json(self, system: str, user: str, schema: dict) -> dict:
         from workers import fetch  # only exists inside a Cloudflare Worker
 
@@ -108,9 +128,15 @@ class AnthropicWorkerLLM:
         return json.loads(text)
 
 
+# Class: GeminiLLM
+# What:  The Gemini provider, using the google-genai SDK, with a fallback model.
+# Settings: GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_THINKING from .env.
+# Why:   The default provider (free key); picked by get_llm() when LLM_PROVIDER=gemini.
 class GeminiLLM:
-    # Creates the Gemini client from GEMINI_API_KEY with a timeout and no SDK retries (we retry ourselves).
-    # Main model, backup model and thinking level come from GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_THINKING.
+    # Method: GeminiLLM.__init__()
+    # What:   Creates the client with a 30-second timeout and no hidden SDK retries, and lists
+    #         the main model followed by the fallback model.
+    # Why:    Retrying ourselves (complete_json) makes the fallback predictable and fast.
     def __init__(self):
         from google import genai  # imported here so the offline tests don't need it
         from google.genai import types
@@ -129,8 +155,10 @@ class GeminiLLM:
         # Gemini 3 models think before answering; "low" keeps a question to a few seconds.
         self.thinking = os.getenv("GEMINI_THINKING", "low").upper()
 
-    # Tries the main model; if Gemini is overloaded, rate limiting or times out, tries the backup once.
-    # If every model is unavailable it raises LLMUnavailable; other errors (bad key...) raise straight away.
+    # Method: GeminiLLM.complete_json(system, user, schema) -> dict
+    # What:   Tries the main model, then the fallback if the first is busy or times out.
+    # Errors: if every model is unavailable, raises LLMUnavailable; other errors (bad key,
+    #         wrong model name) raise straight away, since retrying would not help.
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         problems = []
         for model in self.models:
@@ -142,8 +170,9 @@ class GeminiLLM:
                 problems.append(f"{model}: {error}")
         raise LLMUnavailable(" | ".join(problems))
 
-    # Sends one request to one Gemini model asking for JSON that matches the schema.
-    # The system prompt goes in system_instruction; the reply text is parsed with json.loads.
+    # Method: GeminiLLM._ask(model, system, user, schema) -> dict
+    # What:   One request to one Gemini model, asking for JSON that matches schema.
+    # Why:    Kept separate so complete_json() can loop over the main and fallback models.
     def _ask(self, model: str, system: str, user: str, schema: dict) -> dict:
         from google.genai import types
 
@@ -162,8 +191,9 @@ class GeminiLLM:
             raise RuntimeError("The model returned no answer.")
         return json.loads(response.text)
 
-    # True for errors that mean "try again later": 429 rate limit, any 5xx (503 busy, 504 deadline),
-    # or a network timeout. False for our own mistakes, like a bad key (400) or wrong model name (404).
+    # Method: GeminiLLM._is_outage(error: Exception) -> bool   (static)
+    # What:   True for "try again later" errors: 429, any 5xx, or a timeout. False for our own
+    #         mistakes such as a bad key (400) or a wrong model name (404).
     @staticmethod
     def _is_outage(error: Exception) -> bool:
         from google.genai import errors
@@ -173,8 +203,10 @@ class GeminiLLM:
         return "timeout" in type(error).__name__.lower()
 
 
-# Reads LLM_PROVIDER from .env and returns the matching provider object.
-# To add a provider, write a class with complete_json and add a branch here.
+# Function: get_llm() -> LLM
+# What:   Reads LLM_PROVIDER from .env and returns GeminiLLM or AnthropicLLM (this file).
+# Used by: check() in checker.py when no llm is passed in.
+# Why:    The one place a provider is chosen; adding a provider means one more branch here.
 def get_llm() -> LLM:
     provider = os.getenv("LLM_PROVIDER", "gemini")
     if provider == "gemini":

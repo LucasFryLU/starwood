@@ -89,11 +89,11 @@ def worker(monkeypatch):
     sys.path.insert(0, str(WEB))
     import bundle_core  # web/bundle_core.py: the same step wrangler runs before deploy
 
-    bundle_core.main()
+    bundle_core.main()  # main() from web/bundle_core.py: copies the checker into web/src/
     sys.path.insert(0, str(WEB / "src"))
     for name in ["worker", "kit_files", "bundle_core"]:
         sys.modules.pop(name, None)
-    import worker as module
+    import worker as module  # web/src/worker.py, now using the fake workers module above
 
     sys.path.remove(str(WEB / "src"))
     sys.path.remove(str(WEB))
@@ -108,7 +108,7 @@ def call(module, request, limiter=None):
     entry.env = types.SimpleNamespace(
         ANTHROPIC_API_KEY="test-key", ANTHROPIC_MODEL="claude-haiku-5-5", RATE_LIMITER=limiter or FakeLimiter()
     )
-    return asyncio.run(entry.fetch(request))
+    return asyncio.run(entry.fetch(request))  # Default.fetch() from web/src/worker.py
 
 
 # Builds a successful Messages API reply whose text is the given answer as JSON.

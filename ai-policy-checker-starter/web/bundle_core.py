@@ -15,15 +15,19 @@ KIT = WEB.parent
 SRC = WEB / "src"
 
 
-# Lists the data files the checker reads: every policy document and both CSVs.
-# Paths are relative to the kit folder, e.g. "policies/addendum.md".
+# Function: data_files() -> list[str]
+# What:   Lists the files the checker reads: every policies/*.md plus the two CSVs,
+#         as paths relative to the kit folder, e.g. "policies/addendum.md".
 def data_files() -> list[str]:
     policies = sorted(f"policies/{p.name}" for p in (KIT / "policies").glob("*.md"))
     return policies + ["approved_tools.csv", "owners.csv"]
 
 
-# Replaces src/policy_checker with a fresh copy and writes src/kit_files.py.
-# kit_files.py holds one dict, FILES, mapping each relative path to its text.
+# Function: main() -> None
+# What:   Copies policy_checker/ into src/ and writes src/kit_files.py, one dict FILES
+#         mapping each data file's path to its text.
+# Used by: wrangler (the "build" command in wrangler.jsonc) and tests/test_web.py.
+# Why:    Wrangler uploads only Python files under src/, so the data travels as a Python module.
 def main() -> None:
     shutil.rmtree(SRC / "policy_checker", ignore_errors=True)
     shutil.copytree(KIT / "policy_checker", SRC / "policy_checker", ignore=shutil.ignore_patterns("__pycache__"))

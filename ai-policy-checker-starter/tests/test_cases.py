@@ -13,8 +13,8 @@ import pytest
 import yaml
 from dotenv import load_dotenv
 
-from policy_checker import check
-from policy_checker.llm import LLMUnavailable
+from policy_checker import check  # checker.py: the real checker, which calls the real LLM
+from policy_checker.llm import LLMUnavailable  # llm.py: raised on an outage, so the case is skipped
 
 TESTS_DIR = Path(__file__).parent
 CASES = [
@@ -35,7 +35,7 @@ needs_key = pytest.mark.skipif(not os.getenv(KEY_NAME), reason=f"set {KEY_NAME} 
 def test_case(case):
     expect = case["expect"]
     try:
-        answer = check(case["question"], log=False)
+        answer = check(case["question"], log=False)  # check() from checker.py
     except LLMUnavailable as error:
         pytest.skip(f"LLM unavailable, not a wrong answer: {error}")
     cited = [c["id"] for c in answer.citations]
