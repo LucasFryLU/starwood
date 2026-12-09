@@ -49,6 +49,34 @@
     white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
   .home:hover::after, .home:focus-visible::after { opacity: 1; }
 
+  /* ---------- Side list of AI tools (from approved_tools.csv via GET /api/tools) ---------- */
+  .tools { position: fixed; top: 88px; left: 24px; bottom: 24px; width: 210px; overflow-y: auto; z-index: 8;
+    font-size: .8rem; color: var(--muted); padding-right: 6px; }
+  .tools-title { font-size: .68rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text); margin-bottom: 4px; }
+  .tools-sub { font-size: .72rem; margin: 0 0 14px; }
+  .tool-group { margin-bottom: 14px; }
+  .tool-group h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: .66rem; font-weight: 600;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tool-group h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
+  .tool-group.approved { --dot: var(--allowed); } .tool-group.pilot { --dot: var(--accent); }
+  .tool-group.under_review { --dot: var(--unclear); } .tool-group.prohibited { --dot: var(--not-allowed); }
+  .tool { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 4px 8px 4px 12px;
+    margin-left: -8px; font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  .tool:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .tool span { font-weight: 500; }
+  .tool small { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+  .tool-group.prohibited .tool span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--not-allowed) 60%, transparent); }
+  .tools-toggle { display: none; position: fixed; top: 14px; right: 14px; z-index: 10; font: inherit; font-size: .8rem; font-weight: 600;
+    color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
+    box-shadow: var(--shadow); cursor: pointer; }
+  /* Below 1280px there is no room beside the chat: the list becomes a panel opened with the Tools button. */
+  @media (max-width: 1279px) {
+    .tools-toggle { display: block; }
+    .tools { display: none; top: 60px; right: 14px; left: auto; bottom: auto; max-height: calc(100vh - 180px); width: 250px;
+      padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+    .tools.open { display: block; }
+  }
+
   /* ---------- Welcome screen with example questions ---------- */
   .hero { text-align: center; padding: 28px 0 8px; }
   .hero h1 { font-size: clamp(2.2rem, 6vw, 3rem); letter-spacing: -.02em; margin: 0 0 8px; }
@@ -142,6 +170,13 @@
 </style>
 </head>
 <body>
+<aside class="tools" id="tools" aria-label="AI tools">
+  <div class="tools-title">AI tools</div>
+  <p class="tools-sub">Click one to ask about it.</p>
+  <div id="tool-groups"></div>
+</aside>
+<button class="tools-toggle" id="tools-toggle" type="button" aria-controls="tools" aria-expanded="false">Tools</button>
+
 <main>
   <button class="home" id="home" type="button" hidden aria-label="Home" data-tip="Home">
       <svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
@@ -339,7 +374,56 @@
   }
   newChat.onclick = goHome;
   home.onclick = goHome;
+  // Section titles for the side list, in the order they are shown.
+  const STATUS_GROUPS = [
+    ["approved", "Approved"], ["pilot", "Pilot"], ["under_review", "Under review"], ["prohibited", "Prohibited"],
+  ];
+  const toolsPanel = document.getElementById("tools");
+  const toolsToggle = document.getElementById("tools-toggle");
+
+  // Loads the tools from GET /api/tools (read from approved_tools.csv) and draws the side list,
+  // grouped by status. Clicking a tool starts a question about it in the question box.
+  async function showTools() {
+    let tools;
+    try {
+      tools = await (await fetch("/api/tools")).json();
+    } catch (e) {
+      toolsPanel.hidden = toolsToggle.hidden = true;  // no list is better than a broken one
+      return;
+    }
+    const groups = document.getElementById("tool-groups");
+    for (const [status, title] of STATUS_GROUPS) {
+      const inGroup = tools.filter((t) => t.status === status);
+      if (!inGroup.length) continue;
+      const group = el("section", "tool-group " + status);
+      group.append(el("h3", "", title));
+      for (const t of inGroup) {
+        const row = el("button", "tool");
+        row.type = "button";
+        row.title = t.aliases.length ? "Also called: " + t.aliases.join(", ") : t.name;
+        const hint = status === "approved" || status === "pilot" ? (t.max_data_class ? "up to " + t.max_data_class : "no data class") : "";
+        row.append(el("span", "", t.name), el("small", "", hint));
+        row.onclick = () => {
+          box.value = `Can I use ${t.name} to `;
+          resizeBox();
+          box.focus();
+          setToolsOpen(false);
+        };
+        group.append(row);
+      }
+      groups.append(group);
+    }
+  }
+
+  // Opens or closes the tools panel on narrower screens (on wide screens it is always shown).
+  // aria-expanded tells screen readers whether the panel is open.
+  function setToolsOpen(open) {
+    toolsPanel.classList.toggle("open", open);
+    toolsToggle.setAttribute("aria-expanded", open);
+  }
+  toolsToggle.onclick = () => setToolsOpen(!toolsPanel.classList.contains("open"));
   showExamples();
+  showTools();
 </script>
 </body>
 </html>

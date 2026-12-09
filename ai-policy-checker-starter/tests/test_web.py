@@ -181,8 +181,21 @@ def test_llm_errors(worker, status, expected):
     assert "details" not in res.data["error"]
 
 
+# Checks GET /api/tools lists every tool from approved_tools.csv, with cleaned-up values
+# (e.g. SheetSage's 'Approved'/'internal' become 'approved'/'Internal').
+def test_tools_list(worker):
+    module, sent, _ = worker
+    res = call(module, FakeRequest(None, path="/api/tools", method="GET"))
+    assert res.status == 200 and sent == []
+    by_name = {t["name"]: t for t in res.data}
+    assert len(by_name) == 11
+    assert by_name["SheetSage"]["status"] == "approved" and by_name["SheetSage"]["max_data_class"] == "Internal"
+    assert by_name["Yakbot"]["aliases"] == ["Yak", "Yak Bot"]
+
+
 # Checks any other path or method gets a 404 that points to the real API.
 def test_unknown_path(worker):
     module, _, _ = worker
     assert call(module, FakeRequest({}, path="/api/other")).status == 404
     assert call(module, FakeRequest(None, method="GET")).status == 404
+    assert call(module, FakeRequest({}, path="/api/tools", method="POST")).status == 404

@@ -1,6 +1,7 @@
 """Cloudflare Worker: the web API for the AI Policy Checker.
 
 POST /api/check  {"question": "..."}  ->  the same Answer the CLI prints, as JSON.
+GET  /api/tools                       ->  the tools in approved_tools.csv, for the page's side list.
 The chat page (public/index.html) is served by Cloudflare as a static file.
 """
 import json
@@ -23,6 +24,7 @@ for name, text in FILES.items():
 os.environ["POLICY_KIT_DIR"] = str(KIT_DIR)
 
 from policy_checker import check_async  # noqa: E402  (must come after the files exist)
+from policy_checker.checker import TOOLS  # noqa: E402
 from policy_checker.llm import AnthropicWorkerLLM, LLMUnavailable  # noqa: E402
 from policy_checker.logbook import make_record  # noqa: E402
 
@@ -37,11 +39,22 @@ def error(status: int, message: str) -> Response:
 
 class Default(WorkerEntrypoint):
     # Cloudflare calls this for every request to /api/* (other paths are static files).
-    # Sends POST /api/check to check(); anything else gets a 404.
+    # Sends POST /api/check to check() and GET /api/tools to tools(); anything else gets a 404.
     async def fetch(self, request):
-        if urlparse(request.url).path == "/api/check" and request.method == "POST":
+        path = urlparse(request.url).path
+        if path == "/api/check" and request.method == "POST":
             return await self.check(request)
-        return error(404, "Not found. The API is POST /api/check.")
+        if path == "/api/tools" and request.method == "GET":
+            return self.tools()
+        return error(404, "Not found. The API is POST /api/check and GET /api/tools.")
+
+    # Lists every tool from approved_tools.csv (already read and cleaned up by lookups.py).
+    # The page shows them in its side list, so the list always matches the CSV.
+    def tools(self):
+        return Response.json([
+            {"name": t.name, "aliases": t.aliases, "status": t.status, "max_data_class": t.max_data_class}
+            for t in TOOLS
+        ])
 
     # Rate limits by IP, validates the question, runs the checker and logs the answer.
     # Errors become short JSON messages; the API key never leaves the Worker.

@@ -10,8 +10,8 @@ browser ──> public/index.html  (static file, served by Cloudflare)
 
 | File | What it does |
 | --- | --- |
-| `src/worker.py` | The Worker: rate limit, question checks, calls `check_async()`, returns the Answer as JSON |
-| `public/index.html` | The chat page: verdict badge, explanation, quoted clauses, escalation owner |
+| `src/worker.py` | The Worker: `POST /api/check` (rate limit, question checks, `check_async()`, Answer as JSON) and `GET /api/tools` (the tool list for the page) |
+| `public/index.html` | The chat page: verdict badge, explanation, quoted clauses, escalation owner, and a side list of all tools |
 | `bundle_core.py` | Copies `policy_checker/` and the policy files into `src/` before every dev/deploy |
 | `wrangler.jsonc` | Cloudflare settings: domain, model, rate limit, logs |
 
