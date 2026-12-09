@@ -6,3 +6,4 @@ src/kit_files.py
 node_modules/
 .wrangler/
 .dev.vars
+uv.lock
