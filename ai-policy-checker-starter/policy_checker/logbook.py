@@ -1,0 +1,71 @@
+"""Log every question (R5), write escalation records (R4) and build the report."""
+import json
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+QUESTIONS_LOG = LOG_DIR / "questions.jsonl"
+ESCALATIONS_LOG = LOG_DIR / "escalations.jsonl"
+
+
+# Appends one record as a JSON line to the given file (JSONL format).
+# Creates the logs folder first if it does not exist yet.
+def _append(path: Path, record: dict) -> None:
+    path.parent.mkdir(exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+# Writes a summary of every answer to questions.jsonl (R5).
+# If the answer was escalated, also writes the owner details to escalations.jsonl (R4).
+def log_answer(answer) -> None:
+    record = {
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "question": answer.question,
+        "verdict": answer.verdict,
+        "cited": [c["id"] for c in answer.citations],
+        "escalated": answer.escalated_to is not None,
+        "escalated_to": answer.escalated_to["topic"] if answer.escalated_to else None,
+        "notes": answer.notes,
+    }
+    _append(QUESTIONS_LOG, record)
+    if answer.escalated_to:
+        _append(ESCALATIONS_LOG, {**record, "owner": answer.escalated_to, "explanation": answer.explanation})
+
+
+# Reads a JSONL file back into a list of dicts, one per line.
+# Returns an empty list if nothing has been logged yet.
+def read_log(path: Path = QUESTIONS_LOG) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+# Builds the plain-text report for the policy team from the question log.
+# Counts verdicts, groups escalated questions by owner topic, and lists the clauses involved most.
+def report(path: Path = QUESTIONS_LOG) -> str:
+    """Plain-text summary for the policy team."""
+    records = read_log(path)
+    if not records:
+        return "No questions logged yet."
+
+    lines = [f"Questions logged: {len(records)}", ""]
+    for verdict, count in Counter(r["verdict"] for r in records).most_common():
+        lines.append(f"  {verdict:<13} {count}")
+
+    escalated = [r for r in records if r["escalated"]]
+    lines += ["", f"Unclear / escalated questions: {len(escalated)}"]
+    by_topic: dict[str, list[dict]] = {}
+    for r in escalated:
+        by_topic.setdefault(r["escalated_to"], []).append(r)
+    for topic, items in sorted(by_topic.items()):
+        lines.append(f"\n  [{topic}] {len(items)} question(s)")
+        for r in items:
+            lines.append(f"    - {r['question']}  (cited: {', '.join(r['cited']) or 'none'})")
+
+    cited = Counter(c for r in escalated for c in r["cited"])
+    if cited:
+        lines += ["", "Clauses most often involved in unclear answers (candidates to rewrite):"]
+        lines += [f"  {clause}: {n}" for clause, n in cited.most_common(5)]
+    return "\n".join(lines)
