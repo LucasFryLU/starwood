@@ -5,35 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Ask Fern · AI Policy Checker</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M9 16.5l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234e7a35'/><path d='M9 16.5l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
   /* ---------- Colours: light theme, then dark theme overrides ---------- */
   :root {
-    --bg: #f4f5fb; --surface: #ffffff; --surface-2: #f7f8fc; --text: #161a2b; --muted: #667085;
-    --line: #e4e7f0; --accent: #4f46e5; --accent-2: #7c3aed; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.06);
-    --allowed: #15803d;      --allowed-bg: #e8f7ee;
-    --not-allowed: #c2261d;  --not-allowed-bg: #fdecea;
-    --unclear: #b45309;      --unclear-bg: #fff4e0;
-    --scope: #475467;        --scope-bg: #eef0f4;
-    --sky-back: #e3e4f3; --sky-front: #d8daee;
+    --bg: #f4f1e8; --surface: #fffdf7; --surface-2: #f6f2e8; --text: #2a2a20; --muted: #6b6858;
+    --line: #e4ddcb; --accent: #4e7a35; --accent-2: #6e8f3e; --on-accent: #ffffff; --brown: #8a5a33;
+    --shadow: 0 1px 2px rgba(60,50,30,.05), 0 4px 16px rgba(60,50,30,.08);
+    --allowed: #1f7a3a;      --allowed-bg: #e6f4e8;
+    --not-allowed: #b3261e;  --not-allowed-bg: #fbe9e6;
+    --unclear: #a65c00;      --unclear-bg: #fdf1de;
+    --scope: #5f5b4d;        --scope-bg: #eeebe1;
+    /* White haze laid over the skyline photo so it stays faint behind the content */
+    --haze: linear-gradient(180deg, rgba(255,255,255,.90) 0%, rgba(255,255,255,.84) 55%, rgba(255,255,255,.74) 100%);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0d0f17; --surface: #161925; --surface-2: #1c2030; --text: #e8eaf2; --muted: #9aa3b8;
-      --line: #2a2f42; --accent: #818cf8; --accent-2: #a78bfa; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
-      --allowed: #4ade80;      --allowed-bg: #11291c;
-      --not-allowed: #f87171;  --not-allowed-bg: #34161a;
-      --unclear: #fbbf24;      --unclear-bg: #33260e;
-      --scope: #a3acbf;        --scope-bg: #232838;
-      --sky-back: #151827; --sky-front: #1b1f33;
+      --bg: #15150f; --surface: #1e1e17; --surface-2: #26261d; --text: #ecebe2; --muted: #a8a591;
+      --line: #35342a; --accent: #9cc47a; --accent-2: #c4b78a; --on-accent: #15150f; --brown: #c8955f;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+      --allowed: #6fd08a;      --allowed-bg: #15291b;
+      --not-allowed: #f48b80;  --not-allowed-bg: #351a17;
+      --unclear: #f2b552;      --unclear-bg: #33260f;
+      --scope: #b3ae9a;        --scope-bg: #2a2a21;
+      --haze: linear-gradient(180deg, rgba(21,21,15,.93) 0%, rgba(21,21,15,.88) 55%, rgba(21,21,15,.80) 100%);  /* dark mode: a dark haze, as white would glare */
     }
   }
 
-  /* ---------- NYC skyline background: two flat layers, fixed to the bottom, kept faint ---------- */
-  .skyline { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: min(42vh, 340px); z-index: 0; pointer-events: none; }
-  .sky-back { fill: var(--sky-back); }
-  .sky-front { fill: var(--sky-front); }
-  main { position: relative; z-index: 1; }  /* the chat sits above the skyline */
+  main { position: relative; z-index: 1; }
 
   /* ---------- Page layout ---------- */
   * { box-sizing: border-box; }
@@ -42,16 +41,17 @@
   body {
     font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: var(--bg); color: var(--text); min-height: 100vh;
-    background-image: radial-gradient(1200px 400px at 50% -120px, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
+    /* The NYC skyline photo (skyline.webp) under the haze; fixed, so it stays put while the chat scrolls */
+    background: var(--haze), url("skyline.webp") center bottom / cover no-repeat fixed, var(--bg);
     background-repeat: no-repeat;
   }
   main { max-width: 800px; margin: 0 auto; padding: 40px 20px 170px; }
 
-  /* ---------- Potted fern "Home" button, top left, shown once a chat has started ---------- */
+  /* ---------- Fern leaf "Home" button, top left, shown once a chat has started ---------- */
   .home { position: fixed; top: 14px; left: 14px; z-index: 10; width: 54px; height: 54px; padding: 0; border-radius: 16px;
     display: grid; place-items: center; cursor: pointer; background: var(--surface); border: 1px solid var(--line);
     box-shadow: var(--shadow); transition: transform .15s, border-color .15s; }
-  .home:hover { transform: translateY(-2px); border-color: #6cbf3a; }
+  .home:hover { transform: translateY(-2px); border-color: var(--accent); }
   .home::after { content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%);
     font-size: .75rem; font-weight: 600; color: var(--surface); background: var(--text); padding: 3px 9px; border-radius: 6px;
     white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
@@ -101,7 +101,7 @@
   .msg { margin: 18px 0; animation: rise .25s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .question { margin-left: auto; width: fit-content; max-width: 80%; padding: 11px 16px; border-radius: 18px 18px 6px 18px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; white-space: pre-wrap; box-shadow: var(--shadow); }
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); white-space: pre-wrap; box-shadow: var(--shadow); }
   .answer { --tone: var(--scope); --tone-bg: var(--scope-bg);
     background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--tone);
     border-radius: 18px 18px 18px 6px; padding: 18px 20px; box-shadow: var(--shadow); max-width: 92%; }
@@ -122,10 +122,10 @@
   .clause summary::-webkit-details-marker { display: none; }
   .clause summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 1.2rem; transition: transform .2s; }
   .clause[open] summary::after { transform: rotate(90deg); }
-  .clause-id { font: 600 .82rem ui-monospace, "SF Mono", Consolas, monospace; color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 2px 8px; border-radius: 6px; }
+  .clause-id { font: 600 .82rem ui-monospace, "SF Mono", Consolas, monospace; color: var(--brown);
+    background: color-mix(in srgb, var(--brown) 13%, transparent); padding: 2px 8px; border-radius: 6px; }
   .clause-source { font-size: .82rem; color: var(--muted); }
-  .clause blockquote { margin: 0 14px 12px; padding: 2px 4px 2px 14px; border-left: 3px solid var(--accent);
+  .clause blockquote { margin: 0 14px 12px; padding: 2px 4px 2px 14px; border-left: 3px solid var(--brown);
     opacity: .9; white-space: pre-wrap; font-size: .94rem; }
 
   /* Escalation owner */
@@ -156,7 +156,7 @@
   .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
   textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);
     font: inherit; padding: 9px 0; max-height: 160px; }
-  .send { flex: none; width: 42px; height: 42px; border: 0; border-radius: 12px; cursor: pointer; color: #fff;
+  .send { flex: none; width: 42px; height: 42px; border: 0; border-radius: 12px; cursor: pointer; color: var(--on-accent);
     background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; }
   .send:disabled { opacity: .45; cursor: default; }
   .new-chat { font: inherit; font-size: .74rem; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
@@ -178,13 +178,6 @@
 </style>
 </head>
 <body>
-<!-- Background: a simple New York skyline silhouette (Empire State, Chrysler, One World Trade Center),
-     drawn as one inline SVG so there is no image file to load. -->
-<svg class="skyline" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-  <path class="sky-back" d="M0 300V211h46V300zM46 300V162h30V300zM53 162v-17h15v8zM77 300V219h28V300zM105 300V219h41V300zM146 300V202h33V300zM179 300V224h51V300zM230 300V193h34V300zM264 300V159h45V300zM310 300V156h32V300zM343 300V218h49V300zM392 300V151h29V300zM399 151v-18h14v16zM424 300V171h46V300zM473 300V192h49V300zM485 192v-10h24v19zM523 300V157h31V300zM557 300V137h47V300zM604 300V165h33V300zM639 300V168h35V300zM674 300V187h46V300zM723 300V222h55V300zM780 300V141h56V300zM836 300V148h45V300zM884 300V139h44V300zM930 300V171h27V300zM957 300V223h57V300zM971 223v-12h28v10zM1015 300V180h51V300zM1069 300V209h31V300zM1102 300V175h34V300zM1138 300V185h52V300zM1193 300V211h40V300zM1203 211v-10h20v11zM1234 300V168h26V300zM1261 300V194h42V300zM1271 194v-14h21v16zM1305 300V214h46V300zM1351 300V131h55V300zM1409 300V179h51V300zM1463 300V223h51V300zM1476 223v-11h25v15zM1515 300V187h33V300zM1548 300V158h26V300zM1554 158v-9h13v13zM1574 300V204h30V300z"/>
-  <path class="sky-back" d="M522 300V150h10v-30h8v-22h6v-14h28v14h6v22h8v30h10V300zM554 84v-18h12v18zM557 66v-22h6v22zM559 44v-26h2v26zM734 300V150h6v-14h40v14h6V300zM740.0 136a20.0 22.0 0 0 1 40 0zM743.5 119.2a16.5 18.150000000000002 0 0 1 33 0zM747.0 105.34a13.0 14.3 0 0 1 26 0zM750.5 94.42a9.5 10.450000000000001 0 0 1 19 0zM754.0 86.44a6.0 6.6000000000000005 0 0 1 12 0zM758.5 85.39999999999999l1.5 -40l1.5 40zM1150 300V240L1160 50h40L1210 240V300zM1178.5 50v-50h3v50z"/>
-  <path class="sky-front" d="M0 300V189h58V300zM61 300V195h58V300zM120 300V195h41V300zM162 300V203h36V300zM198 300V255h64V300zM265 300V182h58V300zM323 300V252h63V300zM339 252v-11h31v22zM387 300V257h68V300zM457 300V185h58V300zM516 300V223h70V300zM586 300V225h59V300zM645 300V220h46V300zM693 300V252h31V300zM724 300V247h55V300zM782 300V258h34V300zM816 300V234h43V300zM859 300V212h60V300zM922 300V251h56V300zM979 300V217h47V300zM991 217v-13h23v8zM1029 300V243h37V300zM1038 243v-9h18v8zM1066 300V198h59V300zM1081 198v-16h29v11zM1128 300V236h62V300zM1191 300V211h56V300zM1205 211v-14h28v11zM1247 300V185h47V300zM1294 300V237h43V300zM1337 300V242h32V300zM1345 242v-12h16v8zM1371 300V211h48V300zM1383 211v-9h24v11zM1420 300V184h30V300zM1453 300V185h38V300zM1492 300V237h54V300zM1548 300V182h44V300zM1559 182v-11h22v10zM1593 300V199h54V300z"/>
-</svg>
 <aside class="tools" id="tools" aria-label="AI tools">
   <div class="tools-title">AI tools</div>
   <p class="tools-sub">Click one to ask about it.</p>
@@ -194,11 +187,9 @@
 
 <main>
   <button class="home" id="home" type="button" hidden aria-label="Home" data-tip="Home">
-      <svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
-        <g fill="#5aa832"><ellipse cx="16.6" cy="29.5" rx="2.6" ry="1.3" transform="rotate(156 16.6 29.5)"/><ellipse cx="18.3" cy="26.3" rx="2.6" ry="1.3" transform="rotate(-98 18.3 26.3)"/><ellipse cx="15.1" cy="28.4" rx="2.4" ry="1.1" transform="rotate(159 15.1 28.4)"/><ellipse cx="16.9" cy="25.6" rx="2.4" ry="1.1" transform="rotate(-95 16.9 25.6)"/><ellipse cx="13.8" cy="27.2" rx="2.1" ry="1.0" transform="rotate(162 13.8 27.2)"/><ellipse cx="15.5" cy="24.8" rx="2.1" ry="1.0" transform="rotate(-91 15.5 24.8)"/><ellipse cx="12.5" cy="26.0" rx="1.9" ry="0.9" transform="rotate(166 12.5 26.0)"/><ellipse cx="14.2" cy="23.9" rx="1.9" ry="0.9" transform="rotate(-88 14.2 23.9)"/><ellipse cx="11.4" cy="24.7" rx="1.7" ry="0.8" transform="rotate(169 11.4 24.7)"/><ellipse cx="13.0" cy="23.0" rx="1.7" ry="0.8" transform="rotate(-84 13.0 23.0)"/><ellipse cx="10.3" cy="23.4" rx="1.4" ry="0.7" transform="rotate(173 10.3 23.4)"/><ellipse cx="11.8" cy="22.0" rx="1.4" ry="0.7" transform="rotate(-81 11.8 22.0)"/><ellipse cx="9.4" cy="22.0" rx="1.2" ry="0.6" transform="rotate(177 9.4 22.0)"/><ellipse cx="10.7" cy="20.9" rx="1.2" ry="0.6" transform="rotate(-77 10.7 20.9)"/><ellipse cx="8.5" cy="20.6" rx="1.0" ry="0.5" transform="rotate(-179 8.5 20.6)"/><ellipse cx="9.6" cy="19.8" rx="1.0" ry="0.5" transform="rotate(-73 9.6 19.8)"/><ellipse cx="7.8" cy="19.1" rx="0.7" ry="0.4" transform="rotate(-176 7.8 19.1)"/><ellipse cx="8.6" cy="18.6" rx="0.7" ry="0.4" transform="rotate(-69 8.6 18.6)"/><circle cx="8.2" cy="18.9" r="1.1"/></g><g fill="#5aa832"><ellipse cx="29.7" cy="26.3" rx="2.6" ry="1.3" transform="rotate(-82 29.7 26.3)"/><ellipse cx="31.4" cy="29.5" rx="2.6" ry="1.3" transform="rotate(24 31.4 29.5)"/><ellipse cx="31.1" cy="25.6" rx="2.4" ry="1.1" transform="rotate(-85 31.1 25.6)"/><ellipse cx="32.9" cy="28.4" rx="2.4" ry="1.1" transform="rotate(21 32.9 28.4)"/><ellipse cx="32.5" cy="24.8" rx="2.1" ry="1.0" transform="rotate(-89 32.5 24.8)"/><ellipse cx="34.2" cy="27.2" rx="2.1" ry="1.0" transform="rotate(18 34.2 27.2)"/><ellipse cx="33.8" cy="23.9" rx="1.9" ry="0.9" transform="rotate(-92 33.8 23.9)"/><ellipse cx="35.5" cy="26.0" rx="1.9" ry="0.9" transform="rotate(14 35.5 26.0)"/><ellipse cx="35.0" cy="23.0" rx="1.7" ry="0.8" transform="rotate(-96 35.0 23.0)"/><ellipse cx="36.6" cy="24.7" rx="1.7" ry="0.8" transform="rotate(11 36.6 24.7)"/><ellipse cx="36.2" cy="22.0" rx="1.4" ry="0.7" transform="rotate(-99 36.2 22.0)"/><ellipse cx="37.7" cy="23.4" rx="1.4" ry="0.7" transform="rotate(7 37.7 23.4)"/><ellipse cx="37.3" cy="20.9" rx="1.2" ry="0.6" transform="rotate(-103 37.3 20.9)"/><ellipse cx="38.6" cy="22.0" rx="1.2" ry="0.6" transform="rotate(3 38.6 22.0)"/><ellipse cx="38.4" cy="19.8" rx="1.0" ry="0.5" transform="rotate(-107 38.4 19.8)"/><ellipse cx="39.5" cy="20.6" rx="1.0" ry="0.5" transform="rotate(-1 39.5 20.6)"/><ellipse cx="39.4" cy="18.6" rx="0.7" ry="0.4" transform="rotate(-111 39.4 18.6)"/><ellipse cx="40.2" cy="19.1" rx="0.7" ry="0.4" transform="rotate(-4 40.2 19.1)"/><circle cx="39.8" cy="18.9" r="1.1"/></g><g fill="#6cbf3a"><ellipse cx="17.2" cy="25.5" rx="2.6" ry="1.3" transform="rotate(-179 17.2 25.5)"/><ellipse cx="20.2" cy="23.3" rx="2.6" ry="1.3" transform="rotate(-73 20.2 23.3)"/><ellipse cx="16.2" cy="23.6" rx="2.4" ry="1.1" transform="rotate(-177 16.2 23.6)"/><ellipse cx="19.0" cy="21.7" rx="2.4" ry="1.1" transform="rotate(-70 19.0 21.7)"/><ellipse cx="15.2" cy="21.7" rx="2.1" ry="1.0" transform="rotate(-174 15.2 21.7)"/><ellipse cx="17.8" cy="20.1" rx="2.1" ry="1.0" transform="rotate(-68 17.8 20.1)"/><ellipse cx="14.4" cy="19.8" rx="1.9" ry="0.9" transform="rotate(-172 14.4 19.8)"/><ellipse cx="16.8" cy="18.5" rx="1.9" ry="0.9" transform="rotate(-66 16.8 18.5)"/><ellipse cx="13.7" cy="17.9" rx="1.7" ry="0.8" transform="rotate(-169 13.7 17.9)"/><ellipse cx="15.8" cy="16.9" rx="1.7" ry="0.8" transform="rotate(-63 15.8 16.9)"/><ellipse cx="13.1" cy="16.1" rx="1.4" ry="0.7" transform="rotate(-166 13.1 16.1)"/><ellipse cx="14.9" cy="15.3" rx="1.4" ry="0.7" transform="rotate(-60 14.9 15.3)"/><ellipse cx="12.5" cy="14.3" rx="1.2" ry="0.6" transform="rotate(-163 12.5 14.3)"/><ellipse cx="14.1" cy="13.7" rx="1.2" ry="0.6" transform="rotate(-57 14.1 13.7)"/><ellipse cx="12.1" cy="12.5" rx="1.0" ry="0.5" transform="rotate(-160 12.1 12.5)"/><ellipse cx="13.4" cy="12.1" rx="1.0" ry="0.5" transform="rotate(-54 13.4 12.1)"/><ellipse cx="11.8" cy="10.7" rx="0.7" ry="0.4" transform="rotate(-157 11.8 10.7)"/><ellipse cx="12.8" cy="10.5" rx="0.7" ry="0.4" transform="rotate(-51 12.8 10.5)"/><circle cx="12.3" cy="10.6" r="1.1"/></g><g fill="#6cbf3a"><ellipse cx="27.8" cy="23.3" rx="2.6" ry="1.3" transform="rotate(-107 27.8 23.3)"/><ellipse cx="30.8" cy="25.5" rx="2.6" ry="1.3" transform="rotate(-1 30.8 25.5)"/><ellipse cx="29.0" cy="21.7" rx="2.4" ry="1.1" transform="rotate(-110 29.0 21.7)"/><ellipse cx="31.8" cy="23.6" rx="2.4" ry="1.1" transform="rotate(-3 31.8 23.6)"/><ellipse cx="30.2" cy="20.1" rx="2.1" ry="1.0" transform="rotate(-112 30.2 20.1)"/><ellipse cx="32.8" cy="21.7" rx="2.1" ry="1.0" transform="rotate(-6 32.8 21.7)"/><ellipse cx="31.2" cy="18.5" rx="1.9" ry="0.9" transform="rotate(-114 31.2 18.5)"/><ellipse cx="33.6" cy="19.8" rx="1.9" ry="0.9" transform="rotate(-8 33.6 19.8)"/><ellipse cx="32.2" cy="16.9" rx="1.7" ry="0.8" transform="rotate(-117 32.2 16.9)"/><ellipse cx="34.3" cy="17.9" rx="1.7" ry="0.8" transform="rotate(-11 34.3 17.9)"/><ellipse cx="33.1" cy="15.3" rx="1.4" ry="0.7" transform="rotate(-120 33.1 15.3)"/><ellipse cx="34.9" cy="16.1" rx="1.4" ry="0.7" transform="rotate(-14 34.9 16.1)"/><ellipse cx="33.9" cy="13.7" rx="1.2" ry="0.6" transform="rotate(-123 33.9 13.7)"/><ellipse cx="35.5" cy="14.3" rx="1.2" ry="0.6" transform="rotate(-17 35.5 14.3)"/><ellipse cx="34.6" cy="12.1" rx="1.0" ry="0.5" transform="rotate(-126 34.6 12.1)"/><ellipse cx="35.9" cy="12.5" rx="1.0" ry="0.5" transform="rotate(-20 35.9 12.5)"/><ellipse cx="35.2" cy="10.5" rx="0.7" ry="0.4" transform="rotate(-129 35.2 10.5)"/><ellipse cx="36.2" cy="10.7" rx="0.7" ry="0.4" transform="rotate(-23 36.2 10.7)"/><circle cx="35.7" cy="10.6" r="1.1"/></g><g fill="#7fd046"><ellipse cx="20.3" cy="22.5" rx="2.6" ry="1.3" transform="rotate(-154 20.3 22.5)"/><ellipse cx="23.9" cy="21.8" rx="2.6" ry="1.3" transform="rotate(-47 23.9 21.8)"/><ellipse cx="20.1" cy="20.1" rx="2.4" ry="1.1" transform="rotate(-152 20.1 20.1)"/><ellipse cx="23.4" cy="19.6" rx="2.4" ry="1.1" transform="rotate(-46 23.4 19.6)"/><ellipse cx="19.9" cy="17.9" rx="2.1" ry="1.0" transform="rotate(-151 19.9 17.9)"/><ellipse cx="22.9" cy="17.5" rx="2.1" ry="1.0" transform="rotate(-45 22.9 17.5)"/><ellipse cx="19.8" cy="15.7" rx="1.9" ry="0.9" transform="rotate(-150 19.8 15.7)"/><ellipse cx="22.5" cy="15.4" rx="1.9" ry="0.9" transform="rotate(-43 22.5 15.4)"/><ellipse cx="19.8" cy="13.7" rx="1.7" ry="0.8" transform="rotate(-148 19.8 13.7)"/><ellipse cx="22.2" cy="13.4" rx="1.7" ry="0.8" transform="rotate(-42 22.2 13.4)"/><ellipse cx="19.9" cy="11.6" rx="1.4" ry="0.7" transform="rotate(-147 19.9 11.6)"/><ellipse cx="21.9" cy="11.5" rx="1.4" ry="0.7" transform="rotate(-40 21.9 11.5)"/><ellipse cx="20.0" cy="9.7" rx="1.2" ry="0.6" transform="rotate(-145 20.0 9.7)"/><ellipse cx="21.7" cy="9.6" rx="1.2" ry="0.6" transform="rotate(-39 21.7 9.6)"/><ellipse cx="20.1" cy="7.8" rx="1.0" ry="0.5" transform="rotate(-143 20.1 7.8)"/><ellipse cx="21.5" cy="7.8" rx="1.0" ry="0.5" transform="rotate(-37 21.5 7.8)"/><ellipse cx="20.3" cy="6.0" rx="0.7" ry="0.4" transform="rotate(-141 20.3 6.0)"/><ellipse cx="21.4" cy="6.1" rx="0.7" ry="0.4" transform="rotate(-35 21.4 6.1)"/><circle cx="20.9" cy="6.0" r="1.1"/></g><g fill="#7fd046"><ellipse cx="24.3" cy="22.1" rx="2.6" ry="1.3" transform="rotate(-131 24.3 22.1)"/><ellipse cx="27.9" cy="22.9" rx="2.6" ry="1.3" transform="rotate(-24 27.9 22.9)"/><ellipse cx="24.9" cy="20.0" rx="2.4" ry="1.1" transform="rotate(-132 24.9 20.0)"/><ellipse cx="28.2" cy="20.7" rx="2.4" ry="1.1" transform="rotate(-26 28.2 20.7)"/><ellipse cx="25.4" cy="18.0" rx="2.1" ry="1.0" transform="rotate(-133 25.4 18.0)"/><ellipse cx="28.4" cy="18.5" rx="2.1" ry="1.0" transform="rotate(-27 28.4 18.5)"/><ellipse cx="25.9" cy="16.1" rx="1.9" ry="0.9" transform="rotate(-135 25.9 16.1)"/><ellipse cx="28.5" cy="16.5" rx="1.9" ry="0.9" transform="rotate(-29 28.5 16.5)"/><ellipse cx="26.2" cy="14.2" rx="1.7" ry="0.8" transform="rotate(-136 26.2 14.2)"/><ellipse cx="28.6" cy="14.4" rx="1.7" ry="0.8" transform="rotate(-30 28.6 14.4)"/><ellipse cx="26.6" cy="12.3" rx="1.4" ry="0.7" transform="rotate(-138 26.6 12.3)"/><ellipse cx="28.6" cy="12.5" rx="1.4" ry="0.7" transform="rotate(-32 28.6 12.5)"/><ellipse cx="26.8" cy="10.5" rx="1.2" ry="0.6" transform="rotate(-140 26.8 10.5)"/><ellipse cx="28.5" cy="10.6" rx="1.2" ry="0.6" transform="rotate(-34 28.5 10.6)"/><ellipse cx="27.1" cy="8.8" rx="1.0" ry="0.5" transform="rotate(-142 27.1 8.8)"/><ellipse cx="28.4" cy="8.8" rx="1.0" ry="0.5" transform="rotate(-36 28.4 8.8)"/><ellipse cx="27.2" cy="7.1" rx="0.7" ry="0.4" transform="rotate(-144 27.2 7.1)"/><ellipse cx="28.3" cy="7.1" rx="0.7" ry="0.4" transform="rotate(-38 28.3 7.1)"/><circle cx="27.7" cy="7.1" r="1.1"/></g><path d="M24 31Q13.3 27.1 8.2 18.9" stroke="#3d8a26" stroke-width=".9" fill="none"/><path d="M24 31Q34.7 27.1 39.8 18.9" stroke="#3d8a26" stroke-width=".9" fill="none"/><path d="M24 31Q14.8 20.7 12.3 10.6" stroke="#3d8a26" stroke-width=".9" fill="none"/><path d="M24 31Q33.2 20.7 35.7 10.6" stroke="#3d8a26" stroke-width=".9" fill="none"/><path d="M24 31Q20.4 16.4 20.9 6.0" stroke="#3d8a26" stroke-width=".9" fill="none"/><path d="M24 31Q28.0 17.2 27.7 7.1" stroke="#3d8a26" stroke-width=".9" fill="none"/>
-        <path d="M16 35h16l-2.2 10a2 2 0 0 1-2 1.6h-7.6a2 2 0 0 1-2-1.6z" fill="#9a6235"/>
-        <rect x="13.5" y="30.5" width="21" height="5" rx="1.5" fill="#b5773f"/>
-        <path d="M16.6 36h14.8" stroke="#7a4a26" stroke-width="1"/>
+      <svg width="40" height="40" viewBox="0 0 48 48" aria-hidden="true">
+        <ellipse cx="11.9" cy="31.1" rx="7.2" ry="1.9" fill="#4f8f2f" transform="rotate(-134 11.9 31.1)"/><ellipse cx="23.6" cy="35.2" rx="7.2" ry="1.9" fill="#6fae3f" transform="rotate(-7 23.6 35.2)"/><ellipse cx="13.7" cy="27.8" rx="6.6" ry="1.8" fill="#4f8f2f" transform="rotate(-132 13.7 27.8)"/><ellipse cx="24.4" cy="31.9" rx="6.6" ry="1.8" fill="#6fae3f" transform="rotate(-5 24.4 31.9)"/><ellipse cx="15.7" cy="24.6" rx="6.1" ry="1.6" fill="#4f8f2f" transform="rotate(-130 15.7 24.6)"/><ellipse cx="25.3" cy="28.7" rx="6.1" ry="1.6" fill="#6fae3f" transform="rotate(-3 25.3 28.7)"/><ellipse cx="17.7" cy="21.5" rx="5.5" ry="1.5" fill="#4f8f2f" transform="rotate(-128 17.7 21.5)"/><ellipse cx="26.3" cy="25.5" rx="5.5" ry="1.5" fill="#6fae3f" transform="rotate(-1 26.3 25.5)"/><ellipse cx="19.8" cy="18.5" rx="5.0" ry="1.3" fill="#4f8f2f" transform="rotate(-126 19.8 18.5)"/><ellipse cx="27.4" cy="22.4" rx="5.0" ry="1.3" fill="#6fae3f" transform="rotate(1 27.4 22.4)"/><ellipse cx="21.9" cy="15.6" rx="4.4" ry="1.2" fill="#4f8f2f" transform="rotate(-124 21.9 15.6)"/><ellipse cx="28.6" cy="19.3" rx="4.4" ry="1.2" fill="#6fae3f" transform="rotate(3 28.6 19.3)"/><ellipse cx="24.2" cy="12.8" rx="3.9" ry="1.1" fill="#4f8f2f" transform="rotate(-122 24.2 12.8)"/><ellipse cx="29.9" cy="16.3" rx="3.9" ry="1.1" fill="#6fae3f" transform="rotate(5 29.9 16.3)"/><ellipse cx="26.5" cy="10.2" rx="3.3" ry="1.1" fill="#4f8f2f" transform="rotate(-120 26.5 10.2)"/><ellipse cx="31.3" cy="13.3" rx="3.3" ry="1.1" fill="#6fae3f" transform="rotate(7 31.3 13.3)"/><ellipse cx="28.9" cy="7.6" rx="2.8" ry="1.1" fill="#4f8f2f" transform="rotate(-118 28.9 7.6)"/><ellipse cx="32.8" cy="10.4" rx="2.8" ry="1.1" fill="#6fae3f" transform="rotate(9 32.8 10.4)"/><ellipse cx="31.4" cy="5.2" rx="2.2" ry="1.1" fill="#4f8f2f" transform="rotate(-116 31.4 5.2)"/><ellipse cx="34.4" cy="7.5" rx="2.2" ry="1.1" fill="#6fae3f" transform="rotate(11 34.4 7.5)"/><ellipse cx="34.0" cy="5.0" rx="1.4" ry="2.6" fill="#6fae3f" transform="rotate(35 34.0 5.0)"/>
+        <path d="M14 45Q20 22 34 5" stroke="#7a4e2a" stroke-width="1.3" fill="none" stroke-linecap="round"/>
       </svg>
   </button>
   <section class="hero" id="hero">
