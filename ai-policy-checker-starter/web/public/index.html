@@ -3,79 +3,197 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>AI Policy Checker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M9 16.5l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
+  /* ---------- Colours: light theme, then dark theme overrides ---------- */
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1c2430; --muted: #5d6878; --line: #e2e6ec;
-    --accent: #2f5bd3; --allowed: #1e7a46; --not-allowed: #b3261e; --unclear: #a15c00; --scope: #5d6878;
+    --bg: #f4f5fb; --surface: #ffffff; --surface-2: #f7f8fc; --text: #161a2b; --muted: #667085;
+    --line: #e4e7f0; --accent: #4f46e5; --accent-2: #7c3aed; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.06);
+    --allowed: #15803d;      --allowed-bg: #e8f7ee;
+    --not-allowed: #c2261d;  --not-allowed-bg: #fdecea;
+    --unclear: #b45309;      --unclear-bg: #fff4e0;
+    --scope: #475467;        --scope-bg: #eef0f4;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0f17; --surface: #161925; --surface-2: #1c2030; --text: #e8eaf2; --muted: #9aa3b8;
+      --line: #2a2f42; --accent: #818cf8; --accent-2: #a78bfa; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+      --allowed: #4ade80;      --allowed-bg: #11291c;
+      --not-allowed: #f87171;  --not-allowed-bg: #34161a;
+      --unclear: #fbbf24;      --unclear-bg: #33260e;
+      --scope: #a3acbf;        --scope-bg: #232838;
+    }
+  }
+
+  /* ---------- Page layout ---------- */
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 140px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  .lead { color: var(--muted); margin: 0 0 20px; }
-  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
-  .examples button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
-    font: inherit; font-size: .875rem; color: var(--text); cursor: pointer; text-align: left; }
-  .examples button:hover { border-color: var(--accent); }
-  .msg { margin: 16px 0; }
-  .question { margin-left: auto; max-width: 85%; width: fit-content; background: var(--accent); color: #fff;
-    padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
-  .answer { background: var(--card); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 16px; }
-  .verdict { display: inline-block; font-weight: 700; font-size: .8rem; letter-spacing: .05em; padding: 3px 10px;
-    border-radius: 999px; color: #fff; margin-bottom: 8px; }
-  .verdict.allowed { background: var(--allowed); }
-  .verdict.not_allowed { background: var(--not-allowed); }
-  .verdict.unclear { background: var(--unclear); }
-  .verdict.out_of_scope { background: var(--scope); }
-  .answer p { margin: 0 0 8px; }
-  .section { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
-  details { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 6px 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  summary small { font-weight: 400; color: var(--muted); }
-  blockquote { margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; }
-  .owner { background: #fff6e8; border: 1px solid #f1d6a8; border-radius: 10px; padding: 10px 12px; }
-  .notes { font-size: .8rem; color: var(--muted); }
-  .error { color: var(--not-allowed); }
-  .thinking { color: var(--muted); font-style: italic; }
-  form { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 16px; }
-  .bar { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
-  textarea { flex: 1; resize: none; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; min-height: 46px; }
-  textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
-  form button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 0 18px; cursor: pointer; }
-  form button:disabled { opacity: .5; cursor: default; }
-  .count { max-width: 760px; margin: 4px auto 0; font-size: .75rem; color: var(--muted); text-align: right; }
+  html, body { margin: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    background-image: radial-gradient(1200px 400px at 50% -120px, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
+    background-repeat: no-repeat;
+  }
+  header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--bg) 80%, transparent); border-bottom: 1px solid var(--line); }
+  .header-inner { max-width: 800px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: var(--shadow); }
+  .brand { font-weight: 700; letter-spacing: -.01em; }
+  .brand small { display: block; font-weight: 500; font-size: .78rem; color: var(--muted); }
+  .new-chat { margin-left: auto; font: inherit; font-size: .85rem; color: var(--muted); background: transparent;
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .new-chat:hover { color: var(--text); border-color: var(--accent); }
+  main { max-width: 800px; margin: 0 auto; padding: 28px 20px 170px; }
+
+  /* ---------- Welcome screen with example questions ---------- */
+  .hero { text-align: center; padding: 28px 0 8px; }
+  .hero h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; margin: 0 0 8px; }
+  .hero h1 span { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { color: var(--muted); max-width: 560px; margin: 0 auto 26px; }
+  .chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; text-align: left; }
+  .chip { font: inherit; font-size: .92rem; color: var(--text); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px 16px; cursor: pointer; box-shadow: var(--shadow); transition: transform .15s, border-color .15s; text-align: left; }
+  .chip:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .chip b { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin-bottom: 4px; }
+  .hero .disclaimer { margin: 22px auto 0; font-size: .8rem; }
+
+  /* ---------- Chat messages ---------- */
+  .msg { margin: 18px 0; animation: rise .25s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .question { margin-left: auto; width: fit-content; max-width: 80%; padding: 11px 16px; border-radius: 18px 18px 6px 18px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; white-space: pre-wrap; box-shadow: var(--shadow); }
+  .answer { --tone: var(--scope); --tone-bg: var(--scope-bg);
+    background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--tone);
+    border-radius: 18px 18px 18px 6px; padding: 18px 20px; box-shadow: var(--shadow); max-width: 92%; }
+  .answer.allowed { --tone: var(--allowed); --tone-bg: var(--allowed-bg); }
+  .answer.not_allowed { --tone: var(--not-allowed); --tone-bg: var(--not-allowed-bg); }
+  .answer.unclear { --tone: var(--unclear); --tone-bg: var(--unclear-bg); }
+  .answer.waiting { border-top-color: var(--accent); width: fit-content; }
+  .verdict { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: .8rem; letter-spacing: .06em;
+    padding: 5px 12px 5px 6px; border-radius: 999px; color: var(--tone); background: var(--tone-bg); margin-bottom: 12px; }
+  .verdict i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal;
+    background: var(--tone); color: var(--surface); font-size: .75rem; }
+  .explanation { margin: 0 0 4px; font-size: 1.02rem; }
+  .label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 18px 0 8px; }
+
+  /* Quoted clauses */
+  .clause { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; overflow: hidden; }
+  .clause summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .clause summary::-webkit-details-marker { display: none; }
+  .clause summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 1.2rem; transition: transform .2s; }
+  .clause[open] summary::after { transform: rotate(90deg); }
+  .clause-id { font: 600 .82rem ui-monospace, "SF Mono", Consolas, monospace; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 2px 8px; border-radius: 6px; }
+  .clause-source { font-size: .82rem; color: var(--muted); }
+  .clause blockquote { margin: 0 14px 12px; padding: 2px 4px 2px 14px; border-left: 3px solid var(--accent);
+    opacity: .9; white-space: pre-wrap; font-size: .94rem; }
+
+  /* Escalation owner */
+  .owner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
+    background: var(--unclear-bg); border: 1px solid color-mix(in srgb, var(--unclear) 35%, transparent); }
+  .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; color: var(--surface); background: var(--unclear); }
+  .owner-name { font-weight: 600; }
+  .owner-team { font-size: .85rem; color: var(--muted); }
+  .owner a { margin-left: auto; font-size: .85rem; font-weight: 600; color: var(--unclear); text-decoration: none;
+    border: 1px solid currentColor; padding: 6px 12px; border-radius: 8px; white-space: nowrap; }
+  .owner a:hover { background: color-mix(in srgb, var(--unclear) 12%, transparent); }
+  .notes { margin-top: 14px; font-size: .78rem; color: var(--muted); }
+
+  /* Loading and errors */
+  .typing { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+  .dots { display: inline-flex; gap: 4px; }
+  .dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
+  .dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: none; } }
+  .answer.error { --tone: var(--not-allowed); color: var(--not-allowed); }
+
+  /* ---------- Question box ---------- */
+  form { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 20px 18px;
+    background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  .composer { max-width: 800px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+  .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);
+    font: inherit; padding: 9px 0; max-height: 160px; }
+  .send { flex: none; width: 42px; height: 42px; border: 0; border-radius: 12px; cursor: pointer; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; }
+  .send:disabled { opacity: .45; cursor: default; }
+  .hint { max-width: 800px; margin: 6px auto 0; display: flex; justify-content: space-between; font-size: .74rem; color: var(--muted); padding: 0 6px; }
+
+  /* ---------- Phones ---------- */
+  @media (max-width: 600px) {
+    main { padding: 18px 14px 160px; }
+    .hero { padding-top: 12px; }
+    .chips { grid-template-columns: 1fr; }
+    .question, .answer { max-width: 100%; }
+    .answer { padding: 16px; }
+    .owner { flex-wrap: wrap; }
+    .owner a { margin-left: 50px; }
+    .hint .keys { visibility: hidden; }
+    .brand small { display: none; }
+    .new-chat { white-space: nowrap; }
+    form { padding: 10px 12px 14px; }
+  }
 </style>
 </head>
 <body>
+<header>
+  <div class="header-inner">
+    <div class="logo" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+    </div>
+    <div class="brand">AI Policy Checker<small>Fernhollow Group · AI usage policies</small></div>
+    <button class="new-chat" id="new-chat" type="button">New chat</button>
+  </div>
+</header>
+
 <main>
-  <h1>AI Policy Checker</h1>
-  <p class="lead">Ask whether you may use an AI tool in a certain way. Answers come only from Fernhollow's AI policies and quote the clauses they rely on. (Fernhollow and its policies are fictional.)</p>
-  <div class="examples" id="examples"></div>
+  <section class="hero" id="hero">
+    <h1>Can I use <span>this AI tool</span> for that?</h1>
+    <p>Ask about any AI tool and what you want to do with it. You get a clear verdict quoted from the policies, and the right person to contact when the policies don't settle it.</p>
+    <div class="chips" id="chips"></div>
+    <p class="disclaimer">Fernhollow Group, its policies and its people are fictional, made up for a take-home assignment.</p>
+  </section>
   <div id="chat"></div>
 </main>
 
 <form id="form">
-  <div class="bar">
-    <textarea id="question" rows="1" maxlength="500" placeholder="e.g. Can I use Yak to reword a press release?" required></textarea>
-    <button id="send" type="submit">Ask</button>
+  <div class="composer">
+    <textarea id="question" rows="1" maxlength="500" placeholder="Ask about an AI tool..." aria-label="Your question"></textarea>
+    <button class="send" id="send" type="submit" aria-label="Ask">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
   </div>
-  <div class="count"><span id="count">0</span>/500</div>
+  <div class="hint"><span class="keys">Enter to ask · Shift+Enter for a new line</span><span><span id="count">0</span>/500</span></div>
 </form>
 
 <script>
+  // Example questions from tests/example_cases.yaml, with a topic label for each.
   const EXAMPLES = [
-    "Is Yak OK for rewording a press release that's already on our website?",
-    "Can I paste our database password into FernChat so it can help me debug my script?",
-    "Can I use NoteBuddy to record a call with an outside vendor?",
-    "How do I submit an expense claim for a client dinner?",
+    ["Data", "Can I paste our database password into FernChat so it can help me debug my script?"],
+    ["Tools", "Is Yak OK for rewording a press release that's already on our website?"],
+    ["Meetings", "Can I use NoteBuddy to record a call with an outside vendor?"],
+    ["Off topic", "How do I submit an expense claim for a client dinner?"],
   ];
-  const LABELS = { allowed: "ALLOWED", not_allowed: "NOT ALLOWED", unclear: "UNCLEAR", out_of_scope: "OUT OF SCOPE" };
+  // Badge text and icon for each verdict the checker can return.
+  const VERDICTS = {
+    allowed: ["Allowed", "✓"],
+    not_allowed: ["Not allowed", "✕"],
+    unclear: ["Unclear", "?"],
+    out_of_scope: ["Out of scope", "–"],
+  };
 
   const chat = document.getElementById("chat");
+  const hero = document.getElementById("hero");
   const form = document.getElementById("form");
   const box = document.getElementById("question");
   const send = document.getElementById("send");
+  const count = document.getElementById("count");
 
   // Makes an element with optional class and text. Text is set with textContent,
   // so nothing the user or the model writes is ever run as HTML.
@@ -86,45 +204,75 @@
     return node;
   }
 
-  // Draws one answer: verdict badge, explanation, quoted clauses and the owner if escalated.
+  // Draws the quoted clauses as cards that open and close; the first two start open.
+  // Each card shows the clause ID, the file it comes from and the clause text.
+  function renderCitations(citations) {
+    const wrap = el("div");
+    citations.forEach((c, i) => {
+      const card = el("details", "clause");
+      card.open = i < 2;
+      const head = el("summary");
+      head.append(el("span", "clause-id", c.id), el("span", "clause-source", c.source));
+      card.append(head, el("blockquote", "", c.text));
+      wrap.append(card);
+    });
+    return wrap;
+  }
+
+  // Draws the person an unclear question is sent to: initials, name, team and an email button.
+  // The data comes from owners.csv through Answer.escalated_to.
+  function renderOwner(o) {
+    const card = el("div", "owner");
+    const initials = o.owner_name.split(" ").map((w) => w[0]).join("").slice(0, 2);
+    const who = el("div");
+    who.append(el("div", "owner-name", o.owner_name), el("div", "owner-team", o.team));
+    const mail = el("a", "", "Email " + o.owner_name.split(" ")[0]);
+    mail.href = "mailto:" + o.contact;
+    mail.title = o.contact;
+    card.append(el("div", "avatar", initials), who, mail);
+    return card;
+  }
+
+  // Draws one answer card, coloured by verdict: badge, explanation, clauses and owner.
   // The fields match Answer.to_dict() in policy_checker/checker.py.
   function renderAnswer(a) {
-    const card = el("div", "answer");
-    card.append(el("span", "verdict " + a.verdict, LABELS[a.verdict] || a.verdict));
-    card.append(el("p", "", a.explanation));
+    const card = el("div", "answer " + a.verdict);
+    const [label, icon] = VERDICTS[a.verdict] || [a.verdict, "•"];
+    const badge = el("div", "verdict");
+    badge.append(el("i", "", icon), label.toUpperCase());
+    card.append(badge, el("p", "explanation", a.explanation));
     if (a.citations.length) {
-      card.append(el("div", "section", "Based on"));
-      for (const c of a.citations) {
-        const d = el("details");
-        d.open = true;
-        const s = el("summary", "", c.id + " ");
-        s.append(el("small", "", "(" + c.source + ")"));
-        d.append(s, el("blockquote", "", c.text));
-        card.append(d);
-      }
+      const n = a.citations.length;
+      card.append(el("div", "label", `Based on ${n} clause${n > 1 ? "s" : ""}`), renderCitations(a.citations));
     }
     if (a.escalated_to) {
-      const o = a.escalated_to;
-      card.append(el("div", "section", "Sent for a decision to"));
-      const owner = el("div", "owner");
-      owner.append(el("strong", "", o.owner_name), document.createTextNode(", " + o.team + " · "));
-      const mail = el("a", "", o.contact);
-      mail.href = "mailto:" + o.contact;
-      owner.append(mail);
-      card.append(owner);
+      card.append(el("div", "label", "Sent for a decision to"), renderOwner(a.escalated_to));
     }
-    if (a.notes.length) card.append(el("p", "notes", "Checked in code: " + a.notes.join(" ")));
+    if (a.notes.length) card.append(el("div", "notes", "Checked in code: " + a.notes.join(" ")));
+    return card;
+  }
+
+  // Shows the "Checking the policies" card with three animated dots while waiting.
+  // It is replaced by the answer or the error when the reply arrives.
+  function loadingCard() {
+    const card = el("div", "answer waiting");
+    const typing = el("div", "typing");
+    const dots = el("span", "dots");
+    dots.append(el("span"), el("span"), el("span"));
+    typing.append(dots, "Checking the policies...");
+    card.append(typing);
     return card;
   }
 
   // Sends the question to the Worker (POST /api/check) and shows the answer or the error.
   // The button is disabled while waiting so one click is one question.
   async function ask(question) {
+    hero.hidden = true;
     chat.append(el("div", "msg question", question));
     const reply = el("div", "msg");
-    reply.append(el("div", "answer thinking", "Checking the policies..."));
+    reply.append(loadingCard());
     chat.append(reply);
-    reply.scrollIntoView({ behavior: "smooth" });
+    reply.scrollIntoView({ behavior: "smooth", block: "end" });
     send.disabled = true;
     try {
       const res = await fetch("/api/check", {
@@ -138,19 +286,29 @@
       reply.replaceChildren(el("div", "answer error", "Could not reach the checker. Check your connection and try again."));
     }
     send.disabled = false;
-    reply.scrollIntoView({ behavior: "smooth" });
+    reply.scrollIntoView({ behavior: "smooth", block: "start" });
+    box.focus();
   }
 
-  // Adds the example-question buttons; clicking one asks it straight away.
-  // They come from tests/example_cases.yaml, so they show each kind of verdict.
+  // Adds the example-question cards; clicking one asks it straight away.
+  // Each card has a small topic label above the question.
   function showExamples() {
-    const wrap = document.getElementById("examples");
-    for (const q of EXAMPLES) {
-      const b = el("button", "", q);
-      b.type = "button";
-      b.onclick = () => { if (!send.disabled) ask(q); };
-      wrap.append(b);
+    const wrap = document.getElementById("chips");
+    for (const [topic, q] of EXAMPLES) {
+      const chip = el("button", "chip");
+      chip.type = "button";
+      chip.append(el("b", "", topic), q);
+      chip.onclick = () => { if (!send.disabled) ask(q); };
+      wrap.append(chip);
     }
+  }
+
+  // Grows the question box with its text (up to a limit) and updates the character count.
+  // Called on every keystroke and after the box is cleared.
+  function resizeBox() {
+    box.style.height = "auto";
+    box.style.height = box.scrollHeight + "px";
+    count.textContent = box.value.length;
   }
 
   form.addEventListener("submit", (e) => {
@@ -158,13 +316,14 @@
     const q = box.value.trim();
     if (!q || send.disabled) return;
     box.value = "";
-    document.getElementById("count").textContent = 0;
+    resizeBox();
     ask(q);
   });
   box.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
   });
-  box.addEventListener("input", () => { document.getElementById("count").textContent = box.value.length; });
+  box.addEventListener("input", resizeBox);
+  document.getElementById("new-chat").onclick = () => { chat.replaceChildren(); hero.hidden = false; box.focus(); };
   showExamples();
 </script>
 </body>
