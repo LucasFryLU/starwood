@@ -1,5 +1,8 @@
 """Look things up in approved_tools.csv and owners.csv instead of asking the LLM."""
 import csv
+# difflib is part of Python's standard library, so fuzzy matching needs no extra package
+# (nothing new in requirements.txt, and it also runs unchanged in the Cloudflare Worker).
+# We use difflib.get_close_matches() to catch misspelled tool names such as "Doculense".
 import difflib
 import os
 import re
@@ -79,13 +82,41 @@ def find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, 
     return matched, ambiguous
 
 
-FUZZY_CUTOFF = 0.85  # how alike a word must be to a tool name (0..1); 0.85 catches typos, not other words
-FUZZY_MIN_LENGTH = 5  # shorter words and names (Yak, CL, NB...) are too easy to confuse, so need an exact match
+# ---------------------------------------------------------------------------
+# Fuzzy matching of misspelled tool names
+#
+# find_tools() above only finds exact names. If someone types "Doculense", it finds
+# nothing and the model would wrongly say the tool is not on the list. So when a word
+# is close to a tool name, we guess the tool and tell the model what we assumed.
+#
+# How difflib scores two strings: SequenceMatcher.ratio() = 2 * M / T, where
+#   M = number of characters in the matching blocks the two strings share, in order
+#   T = total length of both strings
+# Example: "doculense" vs "doculens" share the block "doculens" (M = 8),
+#          T = 9 + 8 = 17, so ratio = 2 * 8 / 17 = 0.94. 1.0 means identical.
+# difflib.get_close_matches(word, names, n, cutoff) scores the word against every
+# name and returns at most n names with ratio >= cutoff, best first.
+# ---------------------------------------------------------------------------
+
+# How alike (0..1) a word must be to a tool name to count as a typo of it.
+# 0.85 accepts a typo or two in a normal-length name, but not a different word:
+#   "doculense" vs "doculens"  = 2*8/17 = 0.94  -> match (one extra letter)
+#   "dcoulens"  vs "doculens"  = 2*7/16 = 0.88  -> match (two letters swapped)
+#   "dokulenz"  vs "doculens"  = 2*6/16 = 0.75  -> no match (two letters wrong: too far)
+#   "sheets"    vs "sheetsage" = 2*6/15 = 0.80  -> no match ("Google Sheets" is not SheetSage)
+FUZZY_CUTOFF = 0.85
+
+# Words and names shorter than this are never guessed, only matched exactly by find_tools().
+# In a short string one wrong letter changes the ratio a lot, so short words like "yak",
+# "lens" or "fern" and aliases like CL, NB, QS would match ordinary words by accident.
+FUZZY_MIN_LENGTH = 5
 
 
 # Lower-cases a name and drops spaces, hyphens and dots, so "Docu-Lens" and "doculens" compare equal.
 # Used on both the tool names and the words of the question before fuzzy matching.
 def _squash(text: str) -> str:
+    # e.g. "Meet Scribe" -> "meetscribe", "Docu-Lens" -> "doculens", "Pen.Loft" -> "penloft".
+    # Without this, a space or a capital letter would lower the ratio and hide a real match.
     return re.sub(r"[\s\-.]", "", text.lower())
 
 
@@ -98,26 +129,43 @@ def find_misspelled_tools(question: str, tools: list[Tool], already: list[Tool])
     every name and alias of at least FUZZY_MIN_LENGTH letters. Names that belong to
     more than one tool (e.g. "Scribe") are never guessed: that stays ambiguous.
     """
+    # Step 1: build the list of names we can match against, squashed, with the tool(s) each belongs to.
+    # e.g. owners["doculens"] = [DocuLens], owners["scribe"] = [MeetScribe, QuickScribe].
     owners: dict[str, list[Tool]] = {}
     for tool in tools:
-        for name in [tool.name, *tool.aliases]:
+        for name in [tool.name, *tool.aliases]:  # official name plus every alias from the CSV
             key = _squash(name)  # "MeetScribe" and "Meet Scribe" give the same key: keep the tool once
+            # Skip short names (see FUZZY_MIN_LENGTH); otherwise add the tool if it is not there yet.
             if len(key) >= FUZZY_MIN_LENGTH and tool not in owners.setdefault(key, []):
                 owners[key].append(tool)
 
-    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]*", question)
+    # Step 2: list what to compare. Every word of the question, e.g. "Doculense",
+    # plus every pair of neighbouring words, e.g. "Docu Lense", because people split
+    # names in two. A pair is squashed to one string ("doculense") before comparing.
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]*", question)  # words; hyphenated names stay whole
     phrases = words + [f"{a} {b}" for a, b in zip(words, words[1:])]
+
+    # Step 3: compare each word or pair with the names and keep the confident guesses.
     guesses = []
     for phrase in phrases:
         typed = _squash(phrase)
         if len(typed) < FUZZY_MIN_LENGTH or typed in owners:
             continue  # too short to guess, or an exact name (find_tools handles those)
+        # The single closest name with ratio >= FUZZY_CUTOFF, or [] if nothing is close enough.
         close = difflib.get_close_matches(typed, owners, n=1, cutoff=FUZZY_CUTOFF)
+        # Never guess a name that belongs to two tools: "Scrib" is close to "scribe", but that is
+        # both MeetScribe and QuickScribe, and picking one could turn a prohibited tool into an
+        # approved one. Such a question should stay unclear instead.
         if not close or len(owners[close[0]]) > 1:
             continue
         tool = owners[close[0]][0]
+        # Skip tools the question already names exactly, and tools already guessed from another word.
         if tool not in already and tool not in [t for _, t in guesses]:
-            guesses.append((phrase, tool))
+            guesses.append((phrase, tool))  # keep the words as typed, so the answer can quote them
+
+    # Each guess goes to checker.lookup_text(), which adds the tool's normal lookup line and the note
+    # "Closest listed tool: DocuLens, assumed from 'Doculense'", so the model answers for DocuLens
+    # and says in its explanation what it assumed. The code guesses; the model only reports it.
     return guesses
 
 
