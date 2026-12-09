@@ -26,6 +26,8 @@ KEY_NAME = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}[os.get
 needs_key = pytest.mark.skipif(not os.getenv(KEY_NAME), reason=f"set {KEY_NAME} in .env to run the LLM cases")
 
 
+# Runs one YAML case through the real checker and compares the result with 'expect'.
+# Checks the exact verdict, that every expected clause is cited, and the escalation topic.
 @needs_key
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
 def test_case(case):

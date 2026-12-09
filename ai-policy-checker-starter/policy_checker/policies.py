@@ -24,6 +24,8 @@ class Clause:
     source: str  # file name, e.g. "addendum.md"
 
 
+# Reads each policy file line by line: a bold clause ID starts a new clause.
+# Following lines (like bullets) join the current clause until the next clause or heading.
 def parse_clauses(policy_dir: Path = POLICY_DIR) -> dict[str, Clause]:
     """Return every clause in the policy folder, keyed by clause ID."""
     clauses: dict[str, Clause] = {}
@@ -41,6 +43,8 @@ def parse_clauses(policy_dir: Path = POLICY_DIR) -> dict[str, Clause]:
     return clauses
 
 
+# Checks each clause's text for 'Replaces X' or 'Adds to X' at the start.
+# Fills one map for replaced clauses and one for clauses that add to others.
 def parse_overrides(clauses: dict[str, Clause]) -> tuple[dict[str, str], dict[str, str]]:
     """Return (replaced_by, added_to) maps built from the addendum.
 
@@ -60,6 +64,8 @@ def parse_overrides(clauses: dict[str, Clause]) -> tuple[dict[str, str], dict[st
     return replaced_by, added_to
 
 
+# Looks for addendum clauses that point at a clause ID that doesn't exist.
+# Returns readable messages, which are passed to the LLM and can go in the README.
 def find_policy_issues(clauses, replaced_by, added_to) -> list[str]:
     """Spot problems in the documents themselves, e.g. a clause that
     replaces a clause that does not exist (ADD-6 replaces AUP-7.1)."""

@@ -22,6 +22,8 @@ class Tool:
     issues: list[str] = field(default_factory=list)  # problems found in the CSV row
 
 
+# Reads approved_tools.csv into Tool objects, fixing casing like 'Approved' -> 'approved'.
+# Records problems in each row, such as an unknown status or a missing max_data_class.
 def load_tools(path: Path = TOOLS_CSV) -> list[Tool]:
     tools = []
     with open(path, newline="", encoding="utf-8") as f:
@@ -48,6 +50,8 @@ def load_tools(path: Path = TOOLS_CSV) -> list[Tool]:
     return tools
 
 
+# Builds a map from every lower-cased name and alias to its tools, then searches the question.
+# Uses word boundaries so 'Scribe' doesn't match inside 'MeetScribe'; names with two tools are ambiguous.
 def find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, list[str]]]:
     """Find the tools a question mentions, by official name or any alias.
 
@@ -71,6 +75,8 @@ def find_tools(question: str, tools: list[Tool]) -> tuple[list[Tool], dict[str, 
     return matched, ambiguous
 
 
+# Reads owners.csv into a dict keyed by topic.
+# Each value is the full CSV row: owner_name, team and contact.
 def load_owners(path: Path = OWNERS_CSV) -> dict[str, dict]:
     """Return owners keyed by topic, e.g. owners["legal"]["contact"]."""
     with open(path, newline="", encoding="utf-8") as f:

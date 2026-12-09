@@ -9,12 +9,16 @@ QUESTIONS_LOG = LOG_DIR / "questions.jsonl"
 ESCALATIONS_LOG = LOG_DIR / "escalations.jsonl"
 
 
+# Appends one record as a JSON line to the given file (JSONL format).
+# Creates the logs folder first if it does not exist yet.
 def _append(path: Path, record: dict) -> None:
     path.parent.mkdir(exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
 
+# Writes a summary of every answer to questions.jsonl (R5).
+# If the answer was escalated, also writes the owner details to escalations.jsonl (R4).
 def log_answer(answer) -> None:
     record = {
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -30,12 +34,16 @@ def log_answer(answer) -> None:
         _append(ESCALATIONS_LOG, {**record, "owner": answer.escalated_to, "explanation": answer.explanation})
 
 
+# Reads a JSONL file back into a list of dicts, one per line.
+# Returns an empty list if nothing has been logged yet.
 def read_log(path: Path = QUESTIONS_LOG) -> list[dict]:
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+# Builds the plain-text report for the policy team from the question log.
+# Counts verdicts, groups escalated questions by owner topic, and lists the clauses involved most.
 def report(path: Path = QUESTIONS_LOG) -> str:
     """Plain-text summary for the policy team."""
     records = read_log(path)

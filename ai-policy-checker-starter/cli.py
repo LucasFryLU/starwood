@@ -13,6 +13,8 @@ from policy_checker import Answer, check
 from policy_checker.logbook import report
 
 
+# Turns an Answer into readable text: verdict, explanation, quoted clauses.
+# Adds the owner's name and contact when the question was escalated.
 def format_answer(answer: Answer) -> str:
     lines = [f"\nVerdict: {answer.verdict.replace('_', ' ').upper()}", ""]
     lines.append(textwrap.fill(answer.explanation, width=88))
@@ -27,6 +29,8 @@ def format_answer(answer: Answer) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Checks one question, timing it, and prints the answer.
+# Any error (network, timeout, bad key) is printed as one line instead of a long traceback.
 def ask(question: str) -> None:
     """Check one question and print the answer, or a short error."""
     print("Checking the policies...", flush=True)
@@ -39,6 +43,8 @@ def ask(question: str) -> None:
     print(format_answer(answer) + f"({time.time() - start:.1f}s)")
 
 
+# Reads the command line: --report prints the report, a question is answered once,
+# and with no arguments it loops asking for questions until an empty line.
 def main() -> None:
     # Git Bash on Windows buffers output, so print each line as soon as it is written.
     sys.stdout.reconfigure(line_buffering=True)

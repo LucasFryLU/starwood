@@ -30,6 +30,8 @@ class Answer:
     escalated_to: dict | None = None  # the owners.csv row, plus "topic"
     notes: list[str] = field(default_factory=list)  # what the code corrected
 
+    # Converts the Answer into a plain dict using dataclasses.asdict.
+    # Handy for printing as JSON or returning from a web API later.
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -51,6 +53,8 @@ Rules:
 8. explanation: two or three plain sentences a non-technical employee can follow."""
 
 
+# Builds the JSON schema the LLM must fill in: verdict, cited clauses, explanation, escalate_to.
+# The enums limit verdict to the four allowed values and escalate_to to topics in owners.csv (or 'none').
 def response_schema() -> dict:
     """JSON schema the LLM's answer must follow."""
     return {
@@ -66,6 +70,8 @@ def response_schema() -> dict:
     }
 
 
+# Writes every clause as one line 'ID: text' so the LLM sees all the policies.
+# Clauses the addendum replaces or adds to get a [REPLACED BY X] / [ADDS TO X] tag.
 def policy_text() -> str:
     """Every clause, with addendum overrides marked."""
     lines = []
@@ -79,6 +85,8 @@ def policy_text() -> str:
     return "\n".join(lines)
 
 
+# Collects facts found in code for this question: matching tools with status and data class.
+# Also lists ambiguous tool names and known problems in the CSV or policies, for the LLM to weigh.
 def lookup_text(question: str) -> str:
     """Facts found in code for this question: tools mentioned, data problems."""
     tools, ambiguous = find_tools(question, TOOLS)
@@ -97,6 +105,8 @@ def lookup_text(question: str) -> str:
     return "\n".join(lines)
 
 
+# Joins the policy text, the lookup facts and the question into one message.
+# XML-style tags keep the employee's question clearly separate from the rules.
 def build_user_message(question: str) -> str:
     return (
         f"<policy_clauses>\n{policy_text()}\n</policy_clauses>\n\n"
@@ -105,6 +115,8 @@ def build_user_message(question: str) -> str:
     )
 
 
+# Main entry point: build the prompt, make one LLM call, then validate the reply in code.
+# Logs the result unless log=False (tests); pass a fake llm to test without an API key.
 def check(question: str, llm: LLM | None = None, log: bool = True) -> Answer:
     """Answer one question. Pass `llm` to use a different model (or a fake in tests)."""
     raw = (llm or get_llm()).complete_json(SYSTEM_PROMPT, build_user_message(question), response_schema())
@@ -114,6 +126,8 @@ def check(question: str, llm: LLM | None = None, log: bool = True) -> Answer:
     return answer
 
 
+# Turns the LLM's raw dict into an Answer and fixes anything code can check:
+# unknown verdicts, made-up or replaced clause IDs, and escalation only for unclear answers.
 def validate(question: str, raw: dict) -> Answer:
     """Turn the LLM's raw answer into an Answer, fixing what code can check."""
     notes = []

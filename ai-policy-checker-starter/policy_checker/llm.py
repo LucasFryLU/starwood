@@ -17,12 +17,16 @@ TIMEOUT_SECONDS = 60  # give up on a request after this long instead of hanging
 
 
 class LLM(Protocol):
+    # Interface only: every provider class must have this method with this signature.
+    # It takes the system prompt, user message and JSON schema, and returns the parsed answer dict.
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         """Send the prompt and return the model's answer as a dict matching `schema`."""
         ...
 
 
 class AnthropicLLM:
+    # Creates the Anthropic client from ANTHROPIC_API_KEY with a timeout and one retry.
+    # The model comes from ANTHROPIC_MODEL in .env, defaulting to claude-haiku-5-5.
     def __init__(self, model: str | None = None):
         import anthropic  # imported here so the offline tests don't need it
 
@@ -30,6 +34,8 @@ class AnthropicLLM:
         self.client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=1)
         self.model = model or os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
+    # Sends one request to Claude with structured output so the reply is JSON matching the schema.
+    # Raises an error if the model refuses, otherwise parses the text block with json.loads.
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         response = self.client.messages.create(
             model=self.model,
@@ -46,6 +52,8 @@ class AnthropicLLM:
 
 
 class GeminiLLM:
+    # Creates the Gemini client from GEMINI_API_KEY with a timeout and one retry.
+    # Model and thinking level come from GEMINI_MODEL and GEMINI_THINKING in .env.
     def __init__(self, model: str | None = None):
         from google import genai  # imported here so the offline tests don't need it
         from google.genai import types
@@ -61,6 +69,8 @@ class GeminiLLM:
         # Gemini 3 models think before answering; "low" keeps a question to a few seconds.
         self.thinking = os.getenv("GEMINI_THINKING", "low").upper()
 
+    # Sends one request to Gemini asking for JSON that matches the schema.
+    # The system prompt goes in system_instruction; the reply text is parsed with json.loads.
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         from google.genai import types
 
@@ -80,6 +90,8 @@ class GeminiLLM:
         return json.loads(response.text)
 
 
+# Reads LLM_PROVIDER from .env and returns the matching provider object.
+# To add a provider, write a class with complete_json and add a branch here.
 def get_llm() -> LLM:
     provider = os.getenv("LLM_PROVIDER", "gemini")
     if provider == "gemini":
