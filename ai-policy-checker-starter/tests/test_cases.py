@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from dotenv import load_dotenv
 
 from policy_checker import check
 
@@ -20,10 +21,9 @@ CASES = [
     for case in yaml.safe_load((TESTS_DIR / file).read_text(encoding="utf-8"))
 ]
 
-needs_key = pytest.mark.skipif(
-    os.getenv("LLM_PROVIDER", "anthropic") == "anthropic" and not os.getenv("ANTHROPIC_API_KEY"),
-    reason="set ANTHROPIC_API_KEY in .env to run the LLM cases",
-)
+load_dotenv()
+KEY_NAME = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}[os.getenv("LLM_PROVIDER", "gemini")]
+needs_key = pytest.mark.skipif(not os.getenv(KEY_NAME), reason=f"set {KEY_NAME} in .env to run the LLM cases")
 
 
 @needs_key

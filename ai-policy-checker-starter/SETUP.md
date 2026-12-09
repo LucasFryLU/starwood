@@ -7,7 +7,7 @@ Python 3.13, with a virtual environment in `.venv/` (git-ignored).
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env   # then add your API key
+copy .env.example .env   # then paste your Gemini key after GEMINI_API_KEY=
 ```
 
 Each new terminal: `.\.venv\Scripts\Activate.ps1` (Git Bash: `source .venv/Scripts/activate`).
@@ -24,7 +24,14 @@ pytest -v                                                  # offline core tests 
 ```
 
 Every question is logged to `logs/questions.jsonl`; unclear answers also go to `logs/escalations.jsonl`.
-The LLM cases are skipped when `ANTHROPIC_API_KEY` is not set.
+The LLM cases are skipped when the key for the chosen provider is not set.
+
+## Choosing the LLM
+
+Set `LLM_PROVIDER` in `.env`:
+
+- `gemini` (default): get a free key at https://aistudio.google.com/apikey and put it in `GEMINI_API_KEY`. Model: `GEMINI_MODEL` (default `gemini-3.8-flash`).
+- `anthropic`: put a key in `ANTHROPIC_API_KEY`. Model: `ANTHROPIC_MODEL` (default `claude-haiku-5-5`).
 
 ## Code layout
 
@@ -32,7 +39,7 @@ The LLM cases are skipped when `ANTHROPIC_API_KEY` is not set.
 | --- | --- |
 | `policy_checker/policies.py` | Splits the policy Markdown into clauses; reads "Replaces"/"Adds to" from the addendum |
 | `policy_checker/lookups.py` | Reads `approved_tools.csv` (alias matching, data problems) and `owners.csv` |
-| `policy_checker/llm.py` | The only code that talks to an LLM; add a class here to swap provider |
+| `policy_checker/llm.py` | The only code that talks to an LLM (Gemini or Claude); add a class here for another provider |
 | `policy_checker/checker.py` | `check(question)`: lookups, one LLM call, then validates the answer in code |
 | `policy_checker/logbook.py` | JSONL logs and the `--report` summary |
 | `cli.py` | Command line interface; a web API would call `check()` the same way |
